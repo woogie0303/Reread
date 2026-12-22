@@ -1,15 +1,33 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import {
+  useDeleteReadingDay,
   useGetGenreStats,
   useGetReadingMonth,
   useGetReadingRange,
   useGetReadingWeek,
 } from '@/entities/reading/api/reading.api';
 import { color, gutter, type } from '@/shared/config';
-import { AppText, EmptyState, LoadFailed, ScreenHeader } from '@/shared/ui';
+import type { ReadingCalendarDay } from '@/entities/reading/model/types';
+import { useFeatures } from '@/shared/features/features';
+import { alertFailure } from '@/shared/lib/alert-failure';
+import { dayKey } from '@/shared/lib/date';
+import { passFillDays } from '@/shared/lib/fill-prompt';
+import {
+  AppText,
+  EmptyState,
+  LoadFailed,
+  ScreenHeader,
+  showToast,
+} from '@/shared/ui';
 import { GenreCloud } from '@/widgets/genre-cloud/ui/genre-cloud';
 import { ReadingCalendar } from '@/widgets/reading-calendar/ui/reading-calendar';
 
@@ -39,6 +57,33 @@ export default function ReadingReportScreen() {
   const range = rangeQuery.data;
   const weekQuery = useGetReadingWeek();
   const week = weekQuery.data;
+
+  const { bookmarkHome } = useFeatures();
+  const unmark = useDeleteReadingDay();
+
+  /** 이레가 지난 날은 다시 채울 수 없어서 한 번 묻는다 */
+  const confirmUndo = (day: ReadingCalendarDay) => {
+    if (unmark.isPending) return;
+    const label = `${day.date.getMonth() + 1}월 ${day.date.getDate()}일`;
+    Alert.alert(`${label}을 읽은 날에서 뺄까요?`, undefined, [
+      { text: '그대로 둘게요', style: 'cancel' },
+      {
+        text: '읽은 날 취소',
+        style: 'destructive',
+        onPress: async () => {
+          const key = dayKey(day.date);
+          try {
+            await unmark.mutateAsync(key);
+            /** 방금 안 읽었다고 한 날을 홈이 다시 묻지 않게 */
+            await passFillDays([key]);
+            showToast('읽은 날을 취소했어요');
+          } catch (error) {
+            alertFailure('취소하지 못했어요', error);
+          }
+        },
+      },
+    ]);
+  };
 
   const shares = genres.data ?? [];
   const allPages = shares.reduce((sum, share) => sum + share.pages, 0);
@@ -164,6 +209,7 @@ export default function ReadingReportScreen() {
               canNext={canNext}
               onPrevMonth={prevMonth}
               onNextMonth={nextMonth}
+              onUndo={bookmarkHome ? confirmUndo : undefined}
             />
           </>
         )}

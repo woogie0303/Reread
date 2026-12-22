@@ -78,6 +78,16 @@ export function useGetLikedSentences(bookId?: string) {
   });
 }
 
+/** 이 책에서 가장 최근에 담은 문장 하나. 없으면 `null`이다. */
+export function useGetLatestSentence(bookId: string) {
+  return useQuery({
+    queryKey: [...sentencesKey, 'latest', bookId],
+    queryFn: async () =>
+      (await api<ApiSentence[]>(`/sentences?bookId=${bookId}&limit=1`))[0] ??
+      null,
+  });
+}
+
 export function useSentenceFeed() {
   const [limit, setLimit] = useState(FEED_PAGE);
 

@@ -34,6 +34,7 @@ export function ReadingCalendar({
   canNext,
   onPrevMonth,
   onNextMonth,
+  onUndo,
 }: {
   year: number;
   /** 1~12 */
@@ -46,14 +47,14 @@ export function ReadingCalendar({
   canNext: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
+  /** 직접 표시한 날을 되돌린다. 없으면 버튼을 세우지 않는다. */
+  onUndo?: (day: ReadingCalendarDay) => void;
 }) {
   /** 누른 날 — 어느 달에서 눌렀는지를 함께 들고 있어서, 달이 바뀌면 저절로 사라진다 */
-  const [picked, setPicked] = useState<{
-    key: string;
-    day: ReadingCalendarDay;
-  } | null>(null);
+  const [picked, setPicked] = useState<{ key: string; at: number } | null>(
+    null,
+  );
   const monthKey = `${year}-${month}`;
-  const shown = picked?.key === monthKey ? picked.day : null;
 
   const now = new Date();
   const today = now.toDateString();
@@ -78,6 +79,11 @@ export function ReadingCalendar({
       };
     },
   );
+  /** 날짜로만 들고 있다가 찾는다 — 취소하면 바로 '기록이 없어요'로 바뀐다 */
+  const shown =
+    picked?.key === monthKey
+      ? monthDays.find((day) => day.date.getTime() === picked.at)
+      : undefined;
   const most = Math.max(1, ...monthDays.map((day) => day.pages));
 
   /** 첫 줄이 일요일에서 시작하도록 앞을 비운다 */
@@ -152,10 +158,9 @@ export function ReadingCalendar({
                   ]}
                   onPress={() =>
                     setPicked((prev) =>
-                      prev?.key === monthKey &&
-                      prev.day.date.getTime() === day.date.getTime()
+                      prev?.key === monthKey && prev.at === day.date.getTime()
                         ? null
-                        : { key: monthKey, day },
+                        : { key: monthKey, at: day.date.getTime() },
                     )
                   }
                   /** 아직 모르는 날을 '기록이 없어요'라고 하지 않는다 */
@@ -178,11 +183,31 @@ export function ReadingCalendar({
       </View>
 
       {shown ? (
-        <AppText style={styles.pickedText}>
-          {dayLabel(shown.date)} · {summary(shown)}
-        </AppText>
+        <View style={styles.picked}>
+          <AppText style={styles.pickedText}>
+            {dayLabel(shown.date)} · {summary(shown)}
+          </AppText>
+          {onUndo && isUndoable(shown) ? (
+            <Tap
+              style={styles.undo}
+              onPress={() => onUndo(shown)}
+              accessibilityRole="button"
+            >
+              <AppText style={styles.undoLabel}>읽은 날 취소</AppText>
+            </Tap>
+          ) : null}
+        </View>
       ) : null}
     </View>
+  );
+}
+
+/** 직접 누른 표시만 뗄 수 있다. 쪽수나 문장으로도 남은 날은 떼어도 읽은 날이다. */
+function isUndoable(day: ReadingCalendarDay): boolean {
+  return (
+    day.read &&
+    day.sources.length > 0 &&
+    day.sources.every((source) => source === 'button' || source === 'backfill')
   );
 }
 
@@ -235,6 +260,16 @@ const styles = StyleSheet.create({
   /** 오늘은 테두리로만 — 아직 안 읽었으면 다른 빈 날과 같은 색이어야 한다 */
   today: { borderWidth: 1.5, borderColor: color.text.primary },
   cellPicked: { borderWidth: 2, borderColor: color.primary },
+
+  picked: { alignItems: 'center', gap: 8 },
+  undo: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: color.fill.default,
+  },
+  undoLabel: { ...type.label2, fontWeight: '600', color: color.text.body },
 
   pickedText: {
     ...type.label2,

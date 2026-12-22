@@ -44,6 +44,8 @@ export type ReadingWeek = {
   /** 이레치 합계 쪽수 — 막대는 비율만 말하므로 양은 글로 적는다 */
   pages: number;
   bars: ReadingDay[];
+  /** 지난 이레 중 기록이 없어 채울 수 있는 날('YYYY-MM-DD'). 오늘은 들지 않는다. */
+  fillable: string[];
 };
 
 export type ReadingCalendarDay = {

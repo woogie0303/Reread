@@ -16,6 +16,7 @@ import {
   onUnauthenticated,
   Unauthenticated,
 } from '@/shared/api/client';
+import { clearFillPrompt } from '@/shared/lib/fill-prompt';
 import { clearReminder } from '@/shared/notifications/reminder';
 import { clearTokens, readTokens, saveTokens } from '@/shared/api/tokens';
 import type {
@@ -253,6 +254,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         inside.current = false;
         /** 남의 계정으로 알림이 울리지 않게 — 예약과 설정을 먼저 지운다 */
         await clearReminder();
+        await clearFillPrompt();
         const stored = await readTokens();
         if (stored) {
           /** 서버에서도 끊는다. 실패해도 기기에서는 지운다. */
@@ -286,6 +288,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
          * 깐 기기처럼 익명으로 들어간다. 안내는 이미 봤으니 다시 띄우지 않는다.
          */
         await clearReminder();
+        await clearFillPrompt();
         await Promise.all([clearTokens(), clearLastProvider()]);
         queryClient.clear();
         setReader(null);

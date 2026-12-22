@@ -1,14 +1,26 @@
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import {
+  ActivityIndicator,
+  AppState,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useGetReadingBooks } from '@/entities/book/api/book.api';
 import { useTodayItem } from '@/entities/lexical-item/api/item.api';
 import { useGetReadingWeek } from '@/entities/reading/api/reading.api';
 import { color, gutter } from '@/shared/config';
+import { featuresKey, useFeatures } from '@/shared/features/features';
+import { dayKey } from '@/shared/lib/date';
 import { ActionButton, EmptyState, LoadFailed } from '@/shared/ui';
 import { useOpenScan } from '@/widgets/capture/lib/use-open-scan';
 import { BookHero } from '@/widgets/book-hero/ui/book-hero';
+import { BookmarkHome } from '@/widgets/bookmark-home/ui/bookmark-home';
+import { NoBook } from '@/widgets/bookmark-home/ui/no-book';
 import { ReadingShelf } from '@/widgets/reading-shelf/ui/reading-shelf';
 import { ReadingWeekChart } from '@/widgets/reading-week/ui/reading-week';
 import { TodayItem, TodayItemEmpty } from '@/widgets/today-item/ui/today-item';
@@ -26,8 +38,11 @@ import { TodayItem, TodayItemEmpty } from '@/widgets/today-item/ui/today-item';
  * 같은 `BookHero`를 같은 방식으로 세우는 것과도 이걸로 맞는다.
  *
  * 읽고 있는 책이 여럿이면 맨 위에 한 권이 크게 서고 나머지는 그 아래 줄에 선다.
- * 맨 위는 핀이 꽂힌 책이다 — 고정한 책, 없으면 가장 최근에 등록한 책
- * (`useReadingBooks`). 읽을 때마다 바뀌지 않는다.
+ * 맨 위는 고정한 책이고, 없으면 가장 최근에 읽은 책이다(`useGetReadingBooks`).
+ *
+ * 맨 위 판은 둘 중 하나다. 서버가 책갈피 홈을 켰으면 `BookmarkHome`, 꺼졌거나 그 값을 못
+ * 받았으면 예전의 `BookHero`다. 값을 기다리는 동안은 둘 다 그리지 않는다 — 먼저 그린 판이
+ * 눈앞에서 바뀌면 홈이 깜박인다.
  *
  * 오늘의 표현은 작은 카드 그대로 둔다. 문장까지 넣어 키워 봤지만 홈에서는
  * 그만큼이 도로 빈자리가 됐다 — 문장을 읽는 자리는 눌러서 들어가는 항목
@@ -41,9 +56,31 @@ export default function HomeScreen() {
   /** 맨 위에 크게 서는 한 권과, 그 아래 줄에 서는 나머지 */
   const reading = shelf?.[0];
   const others = (shelf?.slice(1) ?? []).map((row) => row.book);
-  const { data: week } = useGetReadingWeek();
+  const { data: week, refetch: refetchWeek } = useGetReadingWeek();
+  const { bookmarkHome, isWaiting } = useFeatures();
+  const client = useQueryClient();
   const { today } = useTodayItem();
   const book = reading?.book;
+
+  /**
+   * 켜 둔 채 날이 바뀌면 '오늘'이 어제에 머문다. 끄고 켜는 값도 다시 묻는다 — 앱을 끄지
+   * 않는 독자에게도 서버에서 끈 것이 닿아야 한다.
+   */
+  const lastDay = week?.bars[week.bars.length - 1]?.day;
+  useEffect(() => {
+    const app = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') return;
+      if (lastDay && lastDay !== dayKey()) void refetchWeek();
+      void client.refetchQueries({ queryKey: featuresKey, stale: true });
+    });
+    return () => app.remove();
+  }, [client, lastDay, refetchWeek]);
+
+  /** 책을 못 받았으면 끄고 켜는 값도 못 받았기 쉽다 — 책만 다시 받으면 예전 홈에 머문다 */
+  const retry = () => {
+    void client.refetchQueries({ queryKey: featuresKey, stale: true });
+    void refetch();
+  };
 
   /** 읽는 책이 없어도 선다 — 읽기 기록(달력)으로 가는 문이 홈의 이 판 하나다 */
   const weekPanel = week ? (
@@ -62,31 +99,35 @@ export default function HomeScreen() {
       ]}
       showsVerticalScrollIndicator={false}
     >
-      {isPending ? (
+      {isPending || isWaiting ? (
         <ActivityIndicator
           style={styles.spinner}
           color={color.text.assistive}
         />
       ) : book && reading ? (
         <>
-          <BookHero
-            book={book}
-            inset={0}
-            progress={{
-              bookId: book.id,
-              currentPage: reading.progress.currentPage,
-              totalPages: reading.progress.pages ?? 0,
-            }}
-            onPressBook={() => openBook(book.id)}
-            onPressProgress={() =>
-              router.push({
-                pathname: '/progress',
-                params: { bookId: book.id },
-              })
-            }
-            onAsk={() => router.push('/ask')}
-            onCapture={() => openScan()}
-          />
+          {bookmarkHome ? (
+            <BookmarkHome book={book} raw={reading.progress} />
+          ) : (
+            <BookHero
+              book={book}
+              inset={0}
+              progress={{
+                bookId: book.id,
+                currentPage: reading.progress.currentPage,
+                totalPages: reading.progress.pages ?? 0,
+              }}
+              onPressBook={() => openBook(book.id)}
+              onPressProgress={() =>
+                router.push({
+                  pathname: '/progress',
+                  params: { bookId: book.id },
+                })
+              }
+              onAsk={() => router.push('/ask')}
+              onCapture={() => openScan()}
+            />
+          )}
           <ReadingShelf
             books={others}
             onPressBook={openBook}
@@ -110,23 +151,30 @@ export default function HomeScreen() {
         </>
       ) : !shelf ? (
         <View style={styles.blank}>
-          <LoadFailed error={error} onRetry={refetch} />
+          <LoadFailed error={error} onRetry={retry} />
         </View>
       ) : (
         /* 책이 한 권도 없으면 선반만 덩그러니 두지 않는다 — 여기서 할 일은 하나다 */
         <>
-          <View style={styles.blank}>
-            <EmptyState
-              mark="empty"
-              title="아직 읽고 있는 책이 없어요"
-              body="읽던 원서를 한 권 등록하면, 막힌 문장을 여기서 바로 물어볼 수 있어요."
+          {bookmarkHome ? (
+            <NoBook
+              onAdd={() => router.push('/book-pick')}
+              onShelf={() => router.push('/bookshelf')}
             />
-            <ActionButton
-              label="책 추가하기"
-              onPress={() => router.push('/book-pick')}
-              style={{ alignSelf: 'stretch' }}
-            />
-          </View>
+          ) : (
+            <View style={styles.blank}>
+              <EmptyState
+                mark="empty"
+                title="아직 읽고 있는 책이 없어요"
+                body="읽던 원서를 한 권 등록하면, 막힌 문장을 여기서 바로 물어볼 수 있어요."
+              />
+              <ActionButton
+                label="책 추가하기"
+                onPress={() => router.push('/book-pick')}
+                style={{ alignSelf: 'stretch' }}
+              />
+            </View>
+          )}
           {weekPanel}
         </>
       )}

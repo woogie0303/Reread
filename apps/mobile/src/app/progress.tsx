@@ -24,6 +24,7 @@ import {
 import { color, gutter, type } from '@/shared/config';
 import { alertFailure } from '@/shared/lib/alert-failure';
 import { dayKey } from '@/shared/lib/date';
+import { useFeatures } from '@/shared/features/features';
 import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import {
   ActionButton,
@@ -46,7 +47,12 @@ import {
 export default function ProgressScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { bookId } = useLocalSearchParams<{ bookId?: string }>();
+  /** from — 홈에서 왔으면 책갈피가 움직여 저장된 것을 보인다. 다른 화면에서는 알림이 말한다. */
+  const { bookId, from } = useLocalSearchParams<{
+    bookId?: string;
+    from?: 'home';
+  }>();
+  const { bookmarkHome } = useFeatures();
   const { data: book } = useGetBook(bookId);
   const { data: reading } = useCurrentBook();
   const { data: week } = useGetReadingWeek();
@@ -136,6 +142,9 @@ export default function ProgressScreen() {
     if (total > 0 && typed === total && book?.status !== 'finished') {
       askFinished();
     } else {
+      if (bookmarkHome && from !== 'home') {
+        showToast(`${typed}쪽에 꽂아 뒀어요`);
+      }
       router.back();
     }
   };
