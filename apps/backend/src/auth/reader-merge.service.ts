@@ -5,6 +5,7 @@ import { Ask } from '../asks/ask.schema';
 import { monthKey, readUsage } from '../asks/ask-usage';
 import { Book } from '../books/book.schema';
 import { LexicalItem } from '../items/lexical-item.schema';
+import { addMark, ReadingDay } from '../reading/reading-day.schema';
 import { ReadingLog } from '../reading/reading-log.schema';
 import { Reader } from '../readers/reader.schema';
 import { Retell } from '../retells/retell.schema';
@@ -40,6 +41,7 @@ export class ReaderMergeService {
     @InjectModel(Ask.name) private readonly asks: Model<Ask>,
     @InjectModel(Retell.name) private readonly retells: Model<Retell>,
     @InjectModel(ReadingLog.name) private readonly logs: Model<ReadingLog>,
+    @InjectModel(ReadingDay.name) private readonly days: Model<ReadingDay>,
     @InjectModel(RefreshToken.name)
     private readonly refreshTokens: Model<RefreshToken>,
     @InjectModel(OAuthTicket.name)
@@ -81,6 +83,7 @@ export class ReaderMergeService {
       this.retells.updateMany({ readerId: from }, { $set: { readerId: into } }),
       this.logs.updateMany({ readerId: from }, { $set: { readerId: into } }),
     ]);
+    await this.mergeDays(from, into);
 
     /**
      * 익명으로 쓴 몫은 로그인한 계정에 더한다 — 안 그러면 로그인이 몫을 새로 받는 길이
@@ -114,6 +117,24 @@ export class ReaderMergeService {
     await this.readers.deleteOne({ _id: from });
 
     this.log.log(`익명 독자를 합쳤어요: ${anonymousId} → ${intoId}`);
+  }
+
+  /**
+   * 읽은 날을 합친다. (readerId, day)가 유일해서 줄째 옮기면 같은 날에 부딪힌다 — 표시를 하나씩
+   * 옮겨 달고 익명 쪽 줄을 지운다. 이미 있는 표시는 다시 달리지 않아서 끊겨도 이어서 할 수 있다.
+   */
+  private async mergeDays(
+    from: Types.ObjectId,
+    into: Types.ObjectId,
+  ): Promise<void> {
+    for (const { _id, day, marks } of await this.days.find({
+      readerId: from,
+    })) {
+      for (const { source, bookId, recordedAt } of marks) {
+        await addMark(this.days, into, day, { source, bookId, recordedAt });
+      }
+      await this.days.deleteOne({ _id });
+    }
   }
 
   /**

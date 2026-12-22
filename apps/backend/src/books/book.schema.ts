@@ -27,12 +27,97 @@ export const GENRES = [
 ] as const;
 export type Genre = (typeof GENRES)[number];
 
+export const BOOK_STATUSES = ['reading', 'finished', 'stopped'] as const;
+export type BookStatus = (typeof BOOK_STATUSES)[number];
+
+/** 다시 읽기 전에 끝까지 읽은 기록 하나 */
+@Schema({ _id: false })
+export class PastRead {
+  @Prop()
+  startedAt?: Date;
+
+  @Prop({ required: true })
+  finishedAt!: Date;
+}
+
+export const PastReadSchema = SchemaFactory.createForClass(PastRead);
+
+/** 상태는 따로 적지 않고 날짜에서 읽는다 — 같은 사실을 두 군데 적으면 어긋난다 */
+export function statusOf(book: {
+  finishedAt?: Date | null;
+  stoppedAt?: Date | null;
+}): BookStatus {
+  if (book.finishedAt) return 'finished';
+  return book.stoppedAt ? 'stopped' : 'reading';
+}
+
+@Schema({ _id: false })
+export class ProgressLock {
+  /** 누가 걸었는지 — 자기가 건 것만 푼다 */
+  @Prop({ type: Types.ObjectId, required: true })
+  key!: Types.ObjectId;
+
+  /** 서버가 도중에 꺼져도 이 시각이 지나면 다음 요청이 가져간다 */
+  @Prop({ required: true })
+  until!: Date;
+}
+
+const ProgressLockSchema = SchemaFactory.createForClass(ProgressLock);
+
+/** 진도를 줄일 때 덜어낸 하루치 — `reading_logs`의 한 줄에서 뺀 만큼 */
+@Schema({ _id: false })
+export class TrimmedPages {
+  /** `ReadingLog.day`에 적힌 값 그대로 */
+  @Prop({ required: true })
+  day!: Date;
+
+  @Prop({ required: true })
+  pages!: number;
+
+  @Prop({ required: true })
+  recordedAt!: Date;
+}
+
+const TrimmedPagesSchema = SchemaFactory.createForClass(TrimmedPages);
+
+/**
+ * 마지막으로 진도를 줄인 일. 200쪽을 20쪽으로 잘못 적었다가 200쪽으로 바로잡으면, 180쪽을
+ * 새로 읽은 것이 아니라 줄인 것을 되돌린 것이다 — 그때 되살리려고 하나만 적어 둔다.
+ */
+@Schema({ _id: false })
+export class Correction {
+  /** 줄이기 전의 쪽. 여기까지 다시 오면 되돌린 것으로 본다. */
+  @Prop({ required: true })
+  page!: number;
+
+  /** 줄이기 전의 시작한 쪽. 시작한 쪽이 없는 옛 책이면 없다. */
+  @Prop()
+  startPage?: number;
+
+  /** 줄인 뒤의 쪽. 지금 쪽과 다르면(이걸 모르는 옛 서버가 옮겼으면) 쓰지 않는다. */
+  @Prop({ required: true })
+  to!: number;
+
+  @Prop({ type: [TrimmedPagesSchema], default: [] })
+  trimmed!: TrimmedPages[];
+}
+
+const CorrectionSchema = SchemaFactory.createForClass(Correction);
+
 /**
  * 책 — 문장이 온 곳이자 읽은 기록 그 자체다. 어휘 항목은 책에 속하지 않는다
  * (여러 책을 건너다니는 것이 어휘 항목이고, 그 이동이 재회다). 책에 남는 것은
  * 진도와, 어휘 항목 없이 그냥 좋아서 담아둔 문장뿐이다.
  */
-@Schema({ timestamps: true })
+@Schema({
+  timestamps: true,
+  toJSON: {
+    transform: (_doc, json: Record<string, unknown>) => ({
+      ...json,
+      status: statusOf(json),
+    }),
+  },
+})
 export class Book {
   @Prop({ type: Types.ObjectId, ref: 'Reader', required: true, index: true })
   readerId!: Types.ObjectId;
@@ -60,6 +145,14 @@ export class Book {
   @Prop({ default: 0, min: 0 })
   currentPage!: number;
 
+  /**
+   * 이 앱에서 읽기 시작한 쪽 — 등록할 때 적은 쪽수다. 그 앞은 앱 밖에서 읽은 것이라 읽은
+   * 양에 넣지 않는다. 이보다 앞으로 진도를 고치면 함께 내려간다. 이 값이 생기기 전의 책에는
+   * 없고, 그 책들은 등록할 때 적은 쪽수까지 읽은 양에 들어 있어 0으로 읽는다.
+   */
+  @Prop({ min: 0 })
+  startPage?: number;
+
   @Prop()
   startedAt?: Date;
 
@@ -70,12 +163,28 @@ export class Book {
   @Prop()
   finishedAt?: Date;
 
+  /** 그만 읽기로 한 날. 문장과 읽은 기록은 그대로 남는다. */
+  @Prop()
+  stoppedAt?: Date;
+
+  /** 다시 읽기 전의 완독들 — 오래된 것부터 */
+  @Prop({ type: [PastReadSchema], default: [] })
+  pastReads!: PastRead[];
+
   /**
    * 홈 맨 위에 크게 세울 책. 한 독자에 한 권뿐이다 — 고정하면 다른 책의 고정은
    * 풀린다(`books.service.ts`). 고정한 책이 없으면 가장 최근에 읽은 책이 선다.
    */
   @Prop({ default: false })
   pinned!: boolean;
+
+  /** 진도를 차례로 고치려고 잠깐 거는 잠금(`BooksService.inTurn`). 응답에는 싣지 않는다. */
+  @Prop({ type: ProgressLockSchema, select: false })
+  progressLock?: ProgressLock;
+
+  /** 다음에 앞으로 옮기면 지운다. 응답에는 싣지 않는다. */
+  @Prop({ type: CorrectionSchema, select: false })
+  correction?: Correction;
 }
 
 export type BookDocument = HydratedDocument<Book>;

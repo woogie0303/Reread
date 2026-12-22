@@ -12,6 +12,7 @@ import {
 import { CurrentReader } from '../common/current-reader.decorator';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { ObjectIdPipe } from '../common/object-id.pipe';
+import { TimeZone } from '../common/time-zone';
 import { AsksService } from './asks.service';
 import { CreateAskDto, ListAsksQuery } from './dto/ask.dto';
 import { Throttle } from '@nestjs/throttler';
@@ -43,8 +44,12 @@ export class AsksController {
 
   @Throttle({ default: RATE_LIMIT.model })
   @Post()
-  create(@CurrentReader() readerId: string, @Body() dto: CreateAskDto) {
-    return this.asks.create(readerId, dto);
+  create(
+    @CurrentReader() readerId: string,
+    @Body() dto: CreateAskDto,
+    @TimeZone() zone: string,
+  ) {
+    return this.asks.create(readerId, dto, zone);
   }
 
   @Get()

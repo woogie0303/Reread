@@ -32,6 +32,7 @@ describe('ReaderMergeService', () => {
   let asks: Record<string, Mock>;
   let retells: Record<string, Mock>;
   let logs: Record<string, Mock>;
+  let days: Record<string, Mock>;
   let refreshTokens: Record<string, Mock>;
   let tickets: Record<string, Mock>;
   let service: ReaderMergeService;
@@ -45,13 +46,15 @@ describe('ReaderMergeService', () => {
       asks,
       retells,
       logs,
+      days,
       refreshTokens,
       tickets,
-    ] = Array.from({ length: 9 }, model);
+    ] = Array.from({ length: 10 }, model);
     readers.findById.mockReturnValue(found({ accounts: [], booksFinished: 0 }));
     readers.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
     asks.aggregate.mockResolvedValue([]);
     items.find.mockResolvedValue([]);
+    days.find.mockResolvedValue([]);
 
     service = new ReaderMergeService(
       readers as never,
@@ -61,6 +64,7 @@ describe('ReaderMergeService', () => {
       asks as never,
       retells as never,
       logs as never,
+      days as never,
       refreshTokens as never,
       tickets as never,
     );
@@ -188,6 +192,33 @@ describe('ReaderMergeService', () => {
       { _id: from },
       { $unset: { askUsage: 1 } },
     );
+  });
+
+  it('읽은 날은 표시를 하나씩 옮겨 달고 익명 쪽 줄을 지운다', async () => {
+    const rowId = new Types.ObjectId();
+    const recordedAt = new Date('2026-12-20T03:00:00Z');
+    days.find.mockResolvedValue([
+      {
+        _id: rowId,
+        day: '2026-12-20',
+        marks: [{ source: 'button', recordedAt }],
+      },
+    ]);
+
+    await service.absorb(anonymousId, intoId);
+
+    /** 이미 같은 출처의 표시가 있으면 조건에 걸려 다시 달리지 않는다 */
+    expect(days.updateOne).toHaveBeenCalledWith(
+      {
+        readerId: into,
+        day: '2026-12-20',
+        marks: { $not: { $elemMatch: { source: 'button' } } },
+      },
+      {
+        $push: { marks: { source: 'button', bookId: undefined, recordedAt } },
+      },
+    );
+    expect(days.deleteOne).toHaveBeenCalledWith({ _id: rowId });
   });
 
   it('질문 몫은 질문을 옮기기 전에 센다', async () => {

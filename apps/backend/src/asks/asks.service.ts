@@ -12,6 +12,7 @@ import { Book, type BookDocument } from '../books/book.schema';
 import { assertPageInBook } from '../common/page-in-book';
 import { ItemsService } from '../items/items.service';
 import { Reader } from '../readers/reader.schema';
+import { ReadingService } from '../reading/reading.service';
 import { Sentence, type SentenceDocument } from '../sentences/sentence.schema';
 import {
   ASK_MODEL,
@@ -73,6 +74,7 @@ export class AsksService {
     @Inject(ASK_MODEL) private readonly answer: AskModel,
     private readonly items: ItemsService,
     private readonly config: ConfigService,
+    private readonly reading: ReadingService,
   ) {}
 
   /**
@@ -88,11 +90,17 @@ export class AsksService {
    * `sentenceId`가 오면 이미 담아둔 문장을 묻는 것이라 새로 만들지 않는다 —
    * 만들면 같은 글이 두 줄이 되고, 원본은 아무것도 딸리지 않은 채 남는다(ADR-0004).
    */
-  async create(readerId: string, dto: CreateAskDto): Promise<AskView[]> {
+  async create(
+    readerId: string,
+    dto: CreateAskDto,
+    zone: string,
+  ): Promise<AskView[]> {
     const owner = new Types.ObjectId(readerId);
     const { book, sentences } = dto.sentenceId
       ? await this.reuse(owner, dto.sentenceId, dto.picks ?? [])
       : await this.capture(owner, dto);
+    /** 책에서 새로 옮겨 적은 날만 — 담아둔 문장을 다시 묻는 건 읽은 것이 아니다 */
+    if (!dto.sentenceId) await this.reading.markSentence(readerId, zone);
 
     const batchId = new Types.ObjectId();
     const entries: Entry[] = [];

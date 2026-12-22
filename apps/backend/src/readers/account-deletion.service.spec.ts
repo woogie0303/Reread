@@ -31,6 +31,7 @@ function build(
     asks: make('asks'),
     retells: make('retells'),
     logs: make('logs'),
+    days: make('days'),
     refreshTokens: make('refreshTokens'),
     tickets: make('tickets'),
     readers: make('readers'),
@@ -60,6 +61,7 @@ function build(
     models.asks as never,
     models.retells as never,
     models.logs as never,
+    models.days as never,
     models.refreshTokens as never,
     models.tickets as never,
     models.readers as never,
@@ -87,6 +89,7 @@ describe('AccountDeletionService', () => {
       models.asks,
       models.retells,
       models.logs,
+      models.days,
       models.refreshTokens,
       models.tickets,
     ];

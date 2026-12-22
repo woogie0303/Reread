@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
+import { Book } from '../books/book.schema';
 import {
   Reader,
   type ProviderName,
@@ -38,6 +39,7 @@ export type SignInResult = IssuedTokens & { reader: ReaderView };
 export class AuthService {
   constructor(
     @InjectModel(Reader.name) private readonly readers: Model<Reader>,
+    @InjectModel(Book.name) private readonly books: Model<Book>,
     private readonly tokens: TokenService,
     private readonly config: ConfigService,
     private readonly appleToken: AppleTokenService,
@@ -52,7 +54,7 @@ export class AuthService {
   async anonymous(): Promise<SignInResult> {
     const reader = await this.readers.create({ nickname: ANONYMOUS_NICKNAME });
     const issued = await this.tokens.issue(reader.id);
-    return { ...issued, reader: toView(reader) };
+    return { ...issued, reader: toView(reader, 0) };
   }
 
   /**
@@ -153,9 +155,15 @@ export class AuthService {
   }
 
   async me(readerId: string): Promise<ReaderView> {
-    const reader = await this.readers.findById(readerId);
+    const [reader, finished] = await Promise.all([
+      this.readers.findById(readerId),
+      this.books.countDocuments({
+        readerId: new Types.ObjectId(readerId),
+        finishedAt: { $ne: null },
+      }),
+    ]);
     if (!reader) throw new NotFoundException('그 독자를 찾지 못했어요.');
-    return toView(reader);
+    return toView(reader, finished);
   }
 
   /**
@@ -217,13 +225,14 @@ export class AuthService {
   }
 }
 
-export function toView(reader: ReaderDocument): ReaderView {
+/** `finished`는 책장의 다 읽은 책 수. 예전에 저장된 숫자가 더 크면 그것을 둔다 — 깎지 않는다. */
+function toView(reader: ReaderDocument, finished: number): ReaderView {
   return {
     id: reader.id,
     nickname: reader.nickname,
     email: reader.email,
     profileImage: reader.profileImage,
-    booksFinished: reader.booksFinished,
+    booksFinished: Math.max(finished, reader.booksFinished ?? 0),
     providers: reader.accounts.map((account) => account.provider),
     anonymous: reader.accounts.length === 0,
   };

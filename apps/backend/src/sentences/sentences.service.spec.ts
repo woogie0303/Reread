@@ -10,6 +10,7 @@ describe('SentencesService.create — 익명 독자의 문장 수', () => {
   let asks: { distinct: jest.Mock };
   let readers: { findById: jest.Mock };
   let limit: string | undefined;
+  let reading: { markSentence: jest.Mock };
   let service: SentencesService;
 
   const reader = (accounts: unknown[]) =>
@@ -26,6 +27,7 @@ describe('SentencesService.create — 익명 독자의 문장 수', () => {
     books = { findOne: jest.fn().mockResolvedValue({ pages: 300 }) };
     asks = { distinct: jest.fn().mockResolvedValue([]) };
     readers = { findById: jest.fn() };
+    reading = { markSentence: jest.fn().mockResolvedValue(undefined) };
     service = new SentencesService(
       sentences as never,
       books as never,
@@ -33,6 +35,7 @@ describe('SentencesService.create — 익명 독자의 문장 수', () => {
       asks as never,
       readers as never,
       { get: () => limit } as never,
+      reading as never,
     );
   });
 
@@ -42,19 +45,21 @@ describe('SentencesService.create — 익명 독자의 문장 수', () => {
     reader([]);
     sentences.countDocuments.mockResolvedValue(5);
 
-    await expect(service.create(readerId, dto)).rejects.toThrow(
+    await expect(service.create(readerId, dto, 'Asia/Seoul')).rejects.toThrow(
       ForbiddenException,
     );
     expect(sentences.create).not.toHaveBeenCalled();
+    expect(reading.markSentence).not.toHaveBeenCalled();
   });
 
   it('5개 미만이면 담는다', async () => {
     reader([]);
     sentences.countDocuments.mockResolvedValue(4);
 
-    await service.create(readerId, dto);
+    await service.create(readerId, dto, 'Asia/Seoul');
 
     expect(sentences.create).toHaveBeenCalled();
+    expect(reading.markSentence).toHaveBeenCalledWith(readerId, 'Asia/Seoul');
   });
 
   it('물어본 문장은 세지 않는다', async () => {
@@ -62,7 +67,7 @@ describe('SentencesService.create — 익명 독자의 문장 수', () => {
     const asked = [new Types.ObjectId()];
     asks.distinct.mockResolvedValue(asked);
 
-    await service.create(readerId, dto);
+    await service.create(readerId, dto, 'Asia/Seoul');
 
     expect(sentences.countDocuments).toHaveBeenCalledWith({
       readerId: new Types.ObjectId(readerId),
@@ -74,7 +79,7 @@ describe('SentencesService.create — 익명 독자의 문장 수', () => {
     reader([{ provider: 'kakao' }]);
     sentences.countDocuments.mockResolvedValue(500);
 
-    await service.create(readerId, dto);
+    await service.create(readerId, dto, 'Asia/Seoul');
 
     expect(sentences.create).toHaveBeenCalled();
     expect(sentences.countDocuments).not.toHaveBeenCalled();
@@ -85,7 +90,7 @@ describe('SentencesService.create — 익명 독자의 문장 수', () => {
     limit = '2';
     sentences.countDocuments.mockResolvedValue(2);
 
-    await expect(service.create(readerId, dto)).rejects.toThrow(
+    await expect(service.create(readerId, dto, 'Asia/Seoul')).rejects.toThrow(
       ForbiddenException,
     );
   });

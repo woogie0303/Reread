@@ -27,7 +27,7 @@ src/
   items/      어휘 항목과 만남 — 재회가 일어나는 곳
   asks/       문장을 통째로 묻는 일 (model/ 안에 모델 호출 — 공급자마다 파일 하나)
   retells/    챕터를 제 말로 옮겨 적어 남긴 것
-  reading/    하루에 몇 쪽 읽었는지 — 진도가 앞으로 갈 때 저절로 쌓인다
+  reading/    하루에 몇 쪽 읽었는지(진도가 앞으로 갈 때 저절로 쌓인다)와 읽은 날
 ```
 
 ## 지켜야 할 것
@@ -113,7 +113,19 @@ src/
   비율만 퍼센트로 보이고, `remaining`은 0인지(더 물을 수 있는지)만 본다 — 문장 길이에
   따라 비용이 몇 배 달라서 횟수로 약속하지 않는다.
 - **읽은 양을 따로 적게 하지 않는다.** 진도를 옮기면 그 차이가 그날 읽은 양이다.
-  읽고 나서 한 번 더 적게 만들면 아무도 적지 않는다.
+  읽고 나서 한 번 더 적게 만들면 아무도 적지 않는다. 등록할 때 적은 쪽수는 **시작한 쪽**
+  (`startPage`)이라 읽은 양에도 읽은 날에도 넣지 않는다.
+- **읽은 날은 쪽수와 따로 남긴다**(`reading_days`). 독자와 날짜마다 한 줄이고, 무엇으로 표시됐는지와
+  적은 시각을 함께 적는다. 표시가 떨어지는 것은 오늘 적은 쪽수를 모두 되돌렸을 때와
+  독자가 직접 누른 표시를 취소했을 때뿐이다. 책이나 문장을 지워도 남고, 계정을 지우면 함께 지운다. 점수나 단계는 여기
+  적지 않는다 — 있었던 일만 적고 나머지는 세어서 구한다.
+- **하루는 독자의 시간대로 가른다**(`common/time-zone.ts`). 앱이 `X-Time-Zone`으로 보내고, 없거나
+  모르는 값이면 Asia/Seoul이다. 서버 시계의 0시로 날짜를 만들지 않는다. 한 번 적은 날짜는 고치지 않는다.
+- **진도를 뒤로 옮기는 것은 오타 수정이다.** 처음부터 다시 읽기는 `/books/:id/reread`뿐이다.
+  마지막으로 줄인 일은 책에 하나만 적어 두고(`correction`), 줄이기 전의 쪽 이상으로 다시 옮기면 덜어낸 쪽수를
+  원래 날로 되살린 뒤 넘은 만큼만 오늘 읽은 양으로 센다. 앞으로 한 번 옮기면 지운다. 책의 진도와
+  쪽수 기록을 함께 바꾸는 일은 한 책에 한 번에 하나씩 한다. 자세한 규칙과 배포 전 조건, 되돌리는 절차는
+  `docs/architecture/backend.md`에 있다.
 - **프롬프트의 붙박이 부분만 캐시에 올린다.** 책·문장처럼 요청마다 달라지는
   것은 system이 아니라 user 메시지에 싣는다 — 캐시는 앞에서 한 글자만 달라도 깨진다.
 
@@ -171,17 +183,21 @@ POST   /api/auth/refresh          리프레시 회전
 POST   /api/auth/logout           그 리프레시 하나만 폐기
 GET    /api/auth/me               지금 로그인한 독자
 
-GET    /api/readers/me            프로필
-PATCH  /api/readers/me            닉네임 · 끝낸 권수
+GET    /api/readers/me            프로필. booksFinished는 책장의 다 읽은 책 수다(저장된 숫자가 더 크면 그 숫자)
+PATCH  /api/readers/me            닉네임. booksFinished도 받지만 책장에서 센 수보다 작으면 보이지 않는다
 DELETE /api/readers/me            계정 삭제 — 책·문장·표현·질문·읽은 기록·토큰 전부. 204, 몇 번 불러도 같다
 
 GET    /api/books/search ?q=       책 검색 — 한글은 카카오, 그 밖은 Open Library. :id보다 먼저 선언
                                   검색 결과에는 genre가 없다 — 등록 화면에서 독자가 고른다
-GET    /api/books ?finished=      내 책장
+GET    /api/books ?finished= &status=  내 책장. status는 reading | finished | stopped
 POST   /api/books                 genre는 `book.schema.ts`의 GENRES 중 하나만(없어도 된다)
 GET    /api/books/:id
 PATCH  /api/books/:id             진도 · 다 읽은 날 · genre · pinned(홈에 고정, 한 권뿐)
-DELETE /api/books/:id             문장·그 문장들의 질문·그 책에서만 만난 표현·읽은 기록까지 함께 지운다
+POST   /api/books/:id/finish      다 읽음 — 진도는 옮기지 않는다. 아래 셋도 본문이 없고 두 번 불러도 같다
+POST   /api/books/:id/stop        그만 읽기 — 문장과 기록은 남는다. 다 읽은 책이면 400
+POST   /api/books/:id/resume      읽는 중으로 되돌리기
+POST   /api/books/:id/reread      다 읽은 책을 처음부터 다시 — 지난 완독은 pastReads에 남는다
+DELETE /api/books/:id             문장·그 문장들의 질문·그 책에서만 만난 표현·쪽수까지 함께 지운다. 읽은 날은 남는다
 
 GET    /api/sentences ?bookId= &liked=
 POST   /api/sentences
@@ -202,9 +218,12 @@ GET    /api/asks/:id
 POST   /api/asks/:id/resolve      기다리던 질문을 다시 물어본다 — 같은 묶음에서 기다리던 것도 함께
 DELETE /api/asks/:id              질문만 지운다. 문장은 남는다
 
-GET    /api/reading/week          이레치 날짜와 쪽수 · 읽은 날 · 연속 일수
-GET    /api/reading/range         달력이 오갈 수 있는 달 — 가입한 달부터 이번 달(또는 마지막 기록의 달)까지
-GET    /api/reading/days ?year= &month=  그 달 1일부터 마지막 날까지, 날짜와 쪽수(안 읽은 날은 0)
+GET    /api/reading/week          이레치 하루하루 · readDays(읽은 날 수) · fillable(채울 수 있는 날).
+                                  daysRead와 streak은 1.0.2 앱이 쓰는 값이라 쪽수가 있는 날만 센다
+GET    /api/reading/range         달력이 오갈 수 있는 달 — 가입한 달(기록이 더 앞서면 그 달)부터 이번 달(또는 마지막 기록의 달)까지
+GET    /api/reading/days ?year= &month=  그 달 1일부터 마지막 날까지 { day, date, pages, read, sources }
+POST   /api/reading/days          { day, bookId? } 쪽수 없이 읽은 날로 표시 — 오늘이거나 지난 이레. 하루에 하나
+DELETE /api/reading/days/:day     직접 누른 표시만 뗀다 — 쪽수나 문장으로 생긴 표시는 남는다
 GET    /api/reading/genres        지금까지 읽은 쪽수를 책의 genre로 묶어서 — 장르 없는 책은 '장르 없음'
 
 POST   /api/retells                옮겨 적은 글을 남긴다
@@ -270,5 +289,5 @@ Apple이 응답하지 않는다고 삭제 요청을 막을 수는 없어서, 대
 콜백으로 바꾼 지금 방식은 아직 실기기에서 확인하지 않았다 — 세 곳 콘솔에
 새 redirect URI(`{PUBLIC_BASE_URL}/api/auth/{provider}/callback`)를 등록하고,
 구글은 "웹 애플리케이션" 타입 클라이언트를 새로 만들어야 시험할 수 있다.
-Apple 로그인과 모델 호출은 아직 실제로 통신해 본 적이 없다 — 각각 유료 개발자 계정과
-API 키가 있어야 검증된다.
+Apple 로그인은 아직 실제로 통신해 본 적이 없다 — 유료 개발자 계정이 있어야 검증된다.
+질문은 운영에서 Cloudflare Workers AI로 답한다.

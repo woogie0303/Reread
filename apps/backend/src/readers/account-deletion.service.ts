@@ -7,6 +7,7 @@ import { OAuthTicket } from '../auth/schemas/oauth-ticket.schema';
 import { RefreshToken } from '../auth/schemas/refresh-token.schema';
 import { Book } from '../books/book.schema';
 import { LexicalItem } from '../items/lexical-item.schema';
+import { ReadingDay } from '../reading/reading-day.schema';
 import { ReadingLog } from '../reading/reading-log.schema';
 import { Retell } from '../retells/retell.schema';
 import { Sentence } from '../sentences/sentence.schema';
@@ -40,6 +41,7 @@ export class AccountDeletionService {
     @InjectModel(Ask.name) private readonly asks: Model<Ask>,
     @InjectModel(Retell.name) private readonly retells: Model<Retell>,
     @InjectModel(ReadingLog.name) private readonly logs: Model<ReadingLog>,
+    @InjectModel(ReadingDay.name) private readonly days: Model<ReadingDay>,
     @InjectModel(RefreshToken.name)
     private readonly refreshTokens: Model<RefreshToken>,
     @InjectModel(OAuthTicket.name)
@@ -61,6 +63,7 @@ export class AccountDeletionService {
       this.asks.deleteMany(owner),
       this.retells.deleteMany(owner),
       this.logs.deleteMany(owner),
+      this.days.deleteMany(owner),
       this.refreshTokens.deleteMany(owner),
       this.tickets.deleteMany(owner),
     ]);
