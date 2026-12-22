@@ -126,6 +126,64 @@ After returning to the new server, once the old one has stopped, back up and run
 rows to the account that now owns the same books and **permanently deletes** the rest. Do this
 promptly: until then the data of deleted accounts is still stored.
 
+## Refresh tokens
+
+An anonymous reader has no other way back to their records, so losing a token loses the records.
+
+- **A used token stays valid until its replacement is first used.** The response may never reach the
+  app. Only the app coming back with the new refresh token proves it arrived; using the new access
+  token does not, because the app saves the two separately.
+- One token may hand out several replacements when responses keep getting lost. The first one used
+  wins, decided by one atomic update on the parent (`confirmedBy`), so it holds across servers.
+  A second one being used, or the parent coming back after that, means theft: every session of that
+  reader is cut.
+- Issuing a replacement moves the parent's expiry to match it. Deciding whether to accept a
+  replacement needs its parent, so the parent must not expire first. A missing parent means the
+  account was deleted or merged.
+- Logging out revokes the token and its parent. Replacements still on their way are refused because
+  their parent is revoked.
+- Anonymous readers get `ANON_REFRESH_TOKEN_TTL_DAYS` (365), everyone else `REFRESH_TOKEN_TTL_DAYS`
+  (30). Each refresh starts the period again.
+
+**What this costs:** a stolen token that was just used used to be refused at once. Now it works until
+the owner's app next refreshes, which is usually the next time they open it, but can take as long as
+the token lives: up to a year for an anonymous reader. If both sides then continue, the second one to
+come back is refused and every session is cut.
+
+### Deploying and rolling back
+
+No migration is needed. Old rows work as they are, and the old server ignores the new fields.
+
+While old and new servers run together, a refresh answered by the old server revokes its token at
+once. If that response is lost, or the server stops before issuing the replacement, the reader is
+cut off exactly as before this change. This risk ends when the last old server stops.
+
+Anonymous tokens issued earlier keep their 30 days until the app next refreshes. To save readers who
+would expire first, once the last old server has stopped, back up and run
+`apps/backend/scripts/anonymous-tokens.mongosh.js` with `MODE=check`, then `MODE=apply`.
+
+After rolling back:
+
+- Lost responses cut readers off again, and anonymous tokens go back to 30 days at their next refresh.
+- The old server does not revoke the parent when a replacement is used, so a parent issued shortly
+  before the rollback stays valid until it expires, and logging out does not stop it.
+
+When the new server is back, revoke those parents. Back up first and run this in `mongosh`:
+
+```js
+const used = db.refresh_tokens.distinct('issuedFrom', {
+  issuedFrom: { $exists: true },
+  revokedAt: { $exists: true },
+});
+db.refresh_tokens.updateMany(
+  { _id: { $in: used }, revokedAt: { $exists: false } },
+  { $set: { revokedAt: new Date() } },
+);
+```
+
+An app may give up waiting for a refresh only once this server is live. With the old server, giving
+up early is itself a lost response.
+
 ## Changing a released response
 
 Add fields; do not change what an existing field means while a released app reads it

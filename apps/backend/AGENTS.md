@@ -78,8 +78,10 @@ src/
 - **`TRUST_PROXY`는 틀리면 조용히 망가진다.** 운영 호스팅의 프록시 단 수를 숫자로 적는다
   (비우면 운영 1, 개발 0). 부팅 로그의 '프록시 신뢰 단 수'로 확인한다. 저장소는 서버 메모리라
   인스턴스를 여럿 띄우면 인스턴스마다 따로 센다 — 그때는 Redis 저장소로 바꾼다.
-- **리프레시 토큰은 해시로만 저장하고 쓰면 회전시킨다.** 폐기된 토큰이 다시 오면
-  그 독자의 세션을 전부 끊는다.
+- **리프레시 토큰은 해시로만 저장하고 쓰면 회전시킨다.** 앞의 토큰은 바로 폐기하지 않고
+  **새 토큰이 처음 재발급에 쓰일 때** 폐기한다 — 답이 가다가 끊기면 익명 독자는 기록에 닿을
+  길을 잃는다. 폐기된 토큰이 다시 오면 그 독자의 세션을 전부 끊는다. 익명 독자의 토큰은
+  365일(`ANON_REFRESH_TOKEN_TTL_DAYS`), 로그인한 독자는 30일(`REFRESH_TOKEN_TTL_DAYS`) 산다.
 - **묻는 단위는 문장과, 독자가 그 안에서 고른 표현이다**(ADR-0001). 표현만 떼어 받는
   길을 만들지 않는다 — 문장이 없으면 그 문장에서의 뜻을 고를 수 없다. 무엇을 모르는지는
   독자가 고르고, 모델은 고른 표현마다 표제형(`term`)과 그 문장에서의 뜻을 채운다.
@@ -179,8 +181,8 @@ POST   /api/auth/apple            identityToken을 대조해 토큰 두 장 — 
 GET    /api/auth/:provider/start  kakao | naver | google — 동의 화면으로 302. ?challenge=&returnUrl=
 GET    /api/auth/:provider/callback  provider가 돌아오는 곳. returnUrl?ticket=…&state=… 로 302
 POST   /api/auth/exchange         { ticket, codeVerifier } → 토큰 두 장
-POST   /api/auth/refresh          리프레시 회전
-POST   /api/auth/logout           그 리프레시 하나만 폐기
+POST   /api/auth/refresh          리프레시 회전 (앞의 토큰은 새 토큰이 쓰일 때까지 통함)
+POST   /api/auth/logout           그 리프레시와 아직 살아 있는 앞의 토큰을 폐기
 GET    /api/auth/me               지금 로그인한 독자
 
 GET    /api/readers/me            프로필. booksFinished는 책장의 다 읽은 책 수다(저장된 숫자가 더 크면 그 숫자)
