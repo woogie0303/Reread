@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { api } from '@/shared/api/client';
 import type { ApiBook, BookStatus, Genre } from '@/shared/api/types';
+import { useFeatures } from '@/shared/features/features';
 import type { Book } from '../model/types';
 import { booksKey } from './keys';
 
@@ -22,6 +24,7 @@ export function toBook(raw: ApiBook): Book {
     genre: raw.genre,
     pinned: raw.pinned,
     status: statusOf(raw),
+    addedAt: raw.createdAt,
     endedAt: raw.finishedAt ?? raw.stoppedAt,
     spine: [from, to] as const,
     primer: undefined,
@@ -49,33 +52,43 @@ export function useGetBook(id?: string) {
   });
 }
 
-
 /**
- * 읽고 있는 책들. 맨 앞은 **핀이 꽂힌 책** — 고정한 책이 있으면 그 책, 없으면
- * 가장 최근에 **등록한** 책이다. 나머지는 가장 최근에 편 것부터.
+ * 읽고 있는 책들. 맨 앞은 고정한 책, 없으면 가장 최근에 **읽은** 책이다 — 캐릭터가 지키는
+ * 것이 덮은 자리라서다. 아직 안 읽은 책은 등록한 때로 견주어, 새로 들인 책도 바로 맨 앞에 온다.
+ * 나머지는 가장 최근에 편 것부터.
+ *
+ * 책갈피 홈이 꺼져 있으면 예전 순서다: 고정한 책, 없으면 가장 최근에 **등록한** 책.
  */
 export function useGetReadingBooks() {
+  const { bookmarkHome } = useFeatures();
   return useQuery({
     queryKey: [...booksKey, 'reading'],
-    queryFn: async () => {
-      /** `finished=false`에는 그만 읽은 책도 들어온다 — 읽는 중인 책만 남긴다 */
-      const books = (await api<ApiBook[]>('/books?finished=false')).filter(
+    /** `finished=false`에는 그만 읽은 책도 들어온다 — 읽는 중인 책만 남긴다 */
+    queryFn: async () =>
+      (await api<ApiBook[]>('/books?finished=false')).filter(
         (book) => statusOf(book) === 'reading',
-      );
-      const hero =
-        books.find((book) => book.pinned) ??
-        [...books].sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];
-      const rest = books.filter((book) => book !== hero).sort(byLastRead);
-      return (hero ? [{ ...hero, pinned: true }, ...rest] : rest).map(
-        (raw) => ({
-          book: toBook(raw),
-          progress: raw,
-        }),
-      );
-    },
+      ),
+    select: useCallback(
+      (books: ApiBook[]) => lineUp(books, bookmarkHome),
+      [bookmarkHome],
+    ),
   });
 }
 
+function lineUp(books: ApiBook[], byReading: boolean) {
+  const since = (book: ApiBook) =>
+    time((byReading ? book.lastReadAt : undefined) ?? book.createdAt);
+  const hero =
+    books.find((book) => book.pinned) ??
+    [...books].sort((a, b) => since(b) - since(a))[0];
+  const rest = books.filter((book) => book !== hero).sort(byLastRead);
+  /** 예전 홈은 맨 앞의 책을 늘 고정한 책으로 보였다 */
+  const first = byReading ? hero : hero && { ...hero, pinned: true };
+  return (first ? [first, ...rest] : rest).map((raw) => ({
+    book: toBook(raw),
+    progress: raw,
+  }));
+}
 
 export function useCurrentBook() {
   const query = useGetReadingBooks();
@@ -102,7 +115,6 @@ export function useGetBookSearch(query: string) {
     staleTime: 60_000,
   });
 }
-
 
 function byLastRead(a: ApiBook, b: ApiBook): number {
   return time(b.lastReadAt ?? b.startedAt) - time(a.lastReadAt ?? a.startedAt);

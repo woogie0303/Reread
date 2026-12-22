@@ -33,6 +33,7 @@ import {
   TrashIcon,
   showToast,
 } from '@/shared/ui';
+import { useFeatures } from '@/shared/features/features';
 import { useOpenScan } from '@/widgets/capture/lib/use-open-scan';
 import { BookDetail } from '@/widgets/book-detail/ui/book-detail';
 import type { BookTab } from '@/widgets/book-detail/ui/book-tabs';
@@ -47,6 +48,7 @@ export default function BookScreen() {
   const openScan = useOpenScan();
   const { data: book, isPending, error, refetch } = useGetBook(id);
   const { data: reading } = useCurrentBook();
+  const { bookmarkHome } = useFeatures();
   const remove = useDeleteBook();
   const update = useUpdateBook(id);
   const status = usePostBookStatus(id);
@@ -54,22 +56,28 @@ export default function BookScreen() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   /**
-   * 핀은 늘 한 권에 꽂혀 있다 — 고정한 책, 없으면 가장 최근에 등록한 책
-   * (`useReadingBooks`). 그래서 이 책에 핀이 꽂혔는지는 서버의 `pinned`가 아니라
-   * 홈 맨 위에 선 책이 이 책인지로 본다. 누르는 즉시 꽂힌 것처럼 보인다.
+   * 고정하지 않으면 홈 맨 위는 읽을 때마다 바뀐다. 그래서 맨 위에 서 있어도 고정한 것은
+   * 아니고, 별은 서버의 `pinned`만 따른다. 누르는 즉시 바뀐 것처럼 보인다.
+   *
+   * 책갈피 홈이 꺼져 있으면 예전대로 홈 맨 위에 선 책을 고정한 책으로 본다.
    */
-  const pinned =
-    (update.isPending && update.variables?.pinned) || reading?.book.id === id;
+  const pinned = bookmarkHome
+    ? ((update.isPending ? update.variables?.pinned : undefined) ??
+      book?.pinned ??
+      false)
+    : (update.isPending && update.variables?.pinned) || reading?.book.id === id;
+  /** 예전 홈의 핀은 뽑지 못하고 다른 책으로 옮기기만 한다 */
+  const stuck = pinned && !bookmarkHome;
 
   /**
-   * 별 — 누르면 이 책을 홈 맨 위에 고정한다(다른 책의 고정은 풀린다). 이미 꽂힌
-   * 책에서는 누를 수 없다 — 핀은 뽑는 게 아니라 다른 책으로 옮기는 것이다.
+   * 별 — 누르면 이 책을 홈 맨 위에 고정한다(다른 책의 고정은 풀린다). 다시 누르면 풀리고,
+   * 그때부터 홈 맨 위에는 가장 최근에 읽은 책이 선다.
    * 한동안 ⋮ 안에 '홈 고정 풀기'로 있었는데, 지금 고정됐는지가 메뉴를 열어야 보였다.
    */
   const togglePin = () => {
-    if (!book || pinned || update.isPending) return;
+    if (!book || stuck || update.isPending) return;
     update.mutate(
-      { pinned: true },
+      { pinned: !pinned },
       {
         onError: (error) => alertFailure('바꾸지 못했어요', error),
       },
@@ -154,11 +162,15 @@ export default function BookScreen() {
                 <Tap
                   hitSlop={8}
                   onPress={togglePin}
-                  disabled={pinned}
+                  disabled={stuck}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: pinned, disabled: pinned }}
+                  accessibilityState={{ selected: pinned, disabled: stuck }}
                   accessibilityLabel={
-                    pinned ? '홈 맨 위에 고정된 책' : '홈에 고정하기'
+                    stuck
+                      ? '홈 맨 위에 고정된 책'
+                      : pinned
+                        ? '홈 고정 풀기'
+                        : '홈에 고정하기'
                   }
                 >
                   <StarIcon

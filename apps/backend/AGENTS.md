@@ -161,12 +161,15 @@ ANON_SENTENCE_LIMIT=5              로그인 없이 쓰는 독자가 질문 없�
 ASK_TYPICAL_COST_USD=0.0002        아직 몇 번 안 물은 독자의 '약 N번' 어림에 쓰는 질문 1번 비용
 ASK_AD_BONUS_USD=0.0004            광고 한 번이 주는 사용량 — 약 2번
 ASK_AD_DAILY_LIMIT=3               하루에 받을 수 있는 광고 횟수
+FEATURE_BOOKMARK_HOME=             홈 맨 위의 책갈피 화면. 셋 다 정확히 `true`일 때만 켜진다
+FEATURE_REMINDERS=                 읽던 자리 알림
+FEATURE_GROWTH=                    매듭과 물건으로 자라기
 ```
 
 ## 길
 
-로그인하는 길과 익명 독자 만들기를 뺀 나머지는 전부 `Authorization: Bearer <액세스 토큰>`이
-필요하다. 로그인하는 길은 토큰이 있으면 받는다 — 익명 독자의 것이면 그 기록을 옮긴다.
+로그인하는 길과 익명 독자 만들기, `GET /features`를 뺀 나머지는 전부
+`Authorization: Bearer <액세스 토큰>`이 필요하다. 로그인하는 길은 토큰이 있으면 받는다 — 익명 독자의 것이면 그 기록을 옮긴다.
 
 로그인은 둘로 갈린다. Apple은 `/auth/apple`이 옛 방식 그대로 identityToken을
 대조해 토큰 두 장을 바로 준다. 카카오·네이버·구글은 브라우저 동의 화면을
@@ -184,6 +187,8 @@ POST   /api/auth/exchange         { ticket, codeVerifier } → 토큰 두 장
 POST   /api/auth/refresh          리프레시 회전 (앞의 토큰은 새 토큰이 쓰일 때까지 통함)
 POST   /api/auth/logout           그 리프레시와 아직 살아 있는 앞의 토큰을 폐기
 GET    /api/auth/me               지금 로그인한 독자
+
+GET    /api/features              앱을 새로 내지 않고 켜고 끄는 기능 { bookmarkHome, reminders, growth }. 토큰 없이 받는다
 
 GET    /api/readers/me            프로필. booksFinished는 책장의 다 읽은 책 수다(저장된 숫자가 더 크면 그 숫자)
 PATCH  /api/readers/me            닉네임. booksFinished도 받지만 책장에서 센 수보다 작으면 보이지 않는다

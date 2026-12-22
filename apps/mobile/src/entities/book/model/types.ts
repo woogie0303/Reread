@@ -26,6 +26,8 @@ export type Book = {
   cover?: string;
   genre?: Genre;
   status: BookStatus;
+  /** 등록한 때 — 첫 책을 들이기 전의 날은 읽었는지 묻지 않는다 */
+  addedAt?: string;
   /** 다 읽었거나 그만 읽은 때 — 책장에서 최근 것부터 세우는 데 쓴다 */
   endedAt?: string;
   /** 홈 맨 위에 고정했는지 — 고정한 책이 가장 최근에 읽은 책보다 앞에 선다 */

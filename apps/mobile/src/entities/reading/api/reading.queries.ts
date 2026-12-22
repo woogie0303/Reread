@@ -13,6 +13,8 @@ type ApiGenreStat = { genre: string; pages: number };
 
 type ApiWeek = {
   days: ApiReadingDay[];
+  /** 옛 서버는 보내지 않는다 */
+  fillable?: string[];
 };
 
 /** 서버의 하루를 화면의 하루로. `day`와 `read`가 없는 옛 서버면 시각과 쪽수로 짐작한다. */
@@ -27,9 +29,11 @@ function toDay(raw: ApiReadingDay): ReadingCalendarDay {
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
+export const weekKey = [...readingKey, 'week'] as const;
+
 export function useGetReadingWeek() {
   return useQuery({
-    queryKey: [...readingKey, 'week'],
+    queryKey: weekKey,
     queryFn: async (): Promise<ReadingWeek> => {
       const week = await api<ApiWeek>('/reading/week');
       const days = week.days.map(toDay);
@@ -42,6 +46,7 @@ export function useGetReadingWeek() {
         monthLabel,
         days: days.filter((day) => day.read).length,
         pages: total,
+        fillable: week.fillable ?? [],
         bars: days.map((day) => {
           const key = dayKey(day.date);
           return {
@@ -113,4 +118,3 @@ export function useGetReadingMonth(year: number, month: number) {
     },
   });
 }
-
