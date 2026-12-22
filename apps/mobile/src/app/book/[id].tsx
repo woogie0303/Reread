@@ -17,11 +17,13 @@ import {
   useUpdateBook,
   type BookStatusAction,
 } from '@/entities/book/api/book.api';
+import { isUnreachable } from '@/shared/api/client';
 import { color, gutter, type } from '@/shared/config';
 import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import {
   AppText,
   DisclosureRow,
+  LoadFailed,
   MoreIcon,
   OptionSheet,
   ScreenHeader,
@@ -42,7 +44,7 @@ export default function BookScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const openScan = useOpenScan();
-  const { data: book, isPending } = useGetBook(id);
+  const { data: book, isPending, error, refetch } = useGetBook(id);
   const { data: reading } = useCurrentBook();
   const remove = useDeleteBook();
   const update = useUpdateBook(id);
@@ -230,6 +232,8 @@ export default function BookScreen() {
                     })
             }
           />
+        ) : isUnreachable(error) ? (
+          <LoadFailed error={error} onRetry={refetch} />
         ) : (
           <AppText style={styles.missing}>그 책을 찾지 못했어요.</AppText>
         )}

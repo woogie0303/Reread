@@ -39,12 +39,15 @@ export default function MyScreen() {
   /** 로그인 없이 쓰는 중 — 로그아웃하면 기록에 다시 닿을 길이 없어서 그 대신 로그인을 권한다 */
   const anonymous = Boolean(session?.anonymous);
   const deleteAccount = useDeleteAccount();
-  const { data: books = [] } = useGetBooks();
-  const { data: items = [] } = useGetItems();
+  const { data: books } = useGetBooks();
+  const { data: items } = useGetItems();
   const { data: quota } = useGetAskQuota();
   const { data: week } = useGetReadingWeek();
-  const finished = books.filter((book) => book.status === 'finished').length;
-  const again = items.filter((i) => i.met > 1).length;
+  /** 아직 못 받은 수는 0이 아니라 '–'다 — 0은 기록이 사라진 것처럼 읽힌다 */
+  const count = (n: number | undefined, unit: string) =>
+    n === undefined ? '–' : `${n}${unit}`;
+  const finished = books?.filter((b) => b.status === 'finished').length;
+  const again = items?.filter((i) => i.met > 1).length;
   const left = quota?.remaining ?? 0;
   const ratio = quota?.ratio ?? 0;
   const used = usagePercent(ratio);
@@ -119,13 +122,15 @@ export default function MyScreen() {
         <AltPanel style={styles.quotaPanel}>
           <View style={styles.quotaHead}>
             <AppText style={styles.quotaLabel}>이번 달 사용량</AppText>
-            <AppText style={styles.quotaValue}>{used}%</AppText>
+            <AppText style={styles.quotaValue}>
+              {count(quota && used, '%')}
+            </AppText>
           </View>
           <ProgressBar
             value={ratio}
             fill={ratio >= 0.8 ? color.status.cautionary : color.primary}
           />
-          {left > 0 ? (
+          {!quota ? null : left > 0 ? (
             <AppText style={styles.quotaHint}>
               {used === 0
                 ? '물어볼 때마다 쓴 만큼 올라가요.'
@@ -139,15 +144,15 @@ export default function MyScreen() {
         </AltPanel>
 
         <AltPanel style={styles.statsPanel}>
-          <Row label="담아둔 표현" value={`${items.length}개`} />
-          <Row label="다시 만난 표현" value={`${again}개`} />
-          <Row label="이번 주에 읽은 날" value={`${week?.days ?? 0}일`} />
+          <Row label="담아둔 표현" value={count(items?.length, '개')} />
+          <Row label="다시 만난 표현" value={count(again, '개')} />
+          <Row label="이번 주에 읽은 날" value={count(week?.days, '일')} />
         </AltPanel>
 
         {/* 읽는 중이 아닌 책은 홈에 서지 않는다 — 다시 찾아갈 길이 여기다 */}
         <DisclosureRow
           eyebrow="다 읽은 책"
-          title={`${finished}권`}
+          title={count(finished, '권')}
           onPress={() => router.push('/bookshelf')}
         />
 

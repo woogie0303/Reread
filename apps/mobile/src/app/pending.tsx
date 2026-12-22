@@ -1,6 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -16,7 +22,12 @@ import { showRewarded } from '@/shared/ads/ads';
 import { color, gutter } from '@/shared/config';
 import { savedLabel } from '@/shared/lib/date';
 import { useSession } from '@/shared/session/session';
-import { AskingOverlay, NoticePanel, ScreenHeader } from '@/shared/ui';
+import {
+  AskingOverlay,
+  LoadFailed,
+  NoticePanel,
+  ScreenHeader,
+} from '@/shared/ui';
 import { PendingList } from '@/widgets/pending-asks/ui/pending-list';
 
 /**
@@ -28,8 +39,12 @@ import { PendingList } from '@/widgets/pending-asks/ui/pending-list';
 export default function PendingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { data: pending = [] } = useGetPendingAsks();
-  const { data: quota } = useGetAskQuota();
+  const asks = useGetPendingAsks();
+  const pending = asks.data ?? [];
+  const quotaQuery = useGetAskQuota();
+  const quota = quotaQuery.data;
+  /** 못 받은 것을 '기다리는 문장이 없다'나 '질문을 다 썼다'로 말하지 않는다 */
+  const failed = [asks, quotaQuery].filter((q) => q.isError && !q.data);
   const resolve = usePostResolveAsk();
   const remove = useDeleteSentence();
   const claim = usePostAdBonus();
@@ -175,30 +190,41 @@ export default function PendingScreen() {
         ]}
         style={styles.scroll}
       >
-        {/*
+        {failed.length ? (
+          <LoadFailed
+            error={failed[0].error}
+            onRetry={() => failed.forEach((query) => void query.refetch())}
+          />
+        ) : !asks.data || !quota ? (
+          <ActivityIndicator color={color.text.assistive} />
+        ) : (
+          <>
+            {/*
           안내는 하나만 선다 — 질문을 다 썼으면 광고(익명이면 로그인), 남았으면 '눌러서
           물어보세요'. 이 앱의 유일한 권유 자리다: 질문이 남아 있는데 광고를 내밀면 읽는 흐름
           속으로 들어온다. (ADR-0003) 세 상태가 한 양식(`NoticePanel`)을 쓴다.
         */}
-        <NoticePanel {...notice} />
+            <NoticePanel {...notice} />
 
-        <PendingList
-          asks={pending.map((view) => ({
-            id: view.ask._id,
-            text: view.sentence?.text ?? '',
-            page: view.sentence?.page,
-            capturedLabel: savedLabel(view.ask.createdAt),
-            reason: view.ask.pendingReason ?? '기다리는 중',
-            /** 우리 쪽 문제로 못 풀었다 — 한도가 찬 것(질문 소진)과 구분한다 */
-            failed:
-              view.ask.pendingReason === '연결 실패' ||
-              view.ask.pendingReason === '중간에 끊김',
-            book: view.book ? toBook(view.book) : undefined,
-          }))}
-          onPressAsk={open}
-          onRemove={confirmRemove}
-          busyId={resolve.isPending ? resolve.variables : undefined}
-        />
+            <PendingList
+              asks={pending.map((view) => ({
+                id: view.ask._id,
+                text: view.sentence?.text ?? '',
+                page: view.sentence?.page,
+                capturedLabel: savedLabel(view.ask.createdAt),
+                reason: view.ask.pendingReason ?? '기다리는 중',
+                /** 우리 쪽 문제로 못 풀었다 — 한도가 찬 것(질문 소진)과 구분한다 */
+                failed:
+                  view.ask.pendingReason === '연결 실패' ||
+                  view.ask.pendingReason === '중간에 끊김',
+                book: view.book ? toBook(view.book) : undefined,
+              }))}
+              onPressAsk={open}
+              onRemove={confirmRemove}
+              busyId={resolve.isPending ? resolve.variables : undefined}
+            />
+          </>
+        )}
       </ScrollView>
 
       <AskingOverlay visible={resolve.isPending} />

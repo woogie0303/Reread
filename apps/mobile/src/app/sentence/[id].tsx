@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isUnreachable } from '@/shared/api/client';
 import { useGetBooks } from '@/entities/book/api/book.api';
 import { useGetItems } from '@/entities/lexical-item/api/item.api';
 import { useGetReader } from '@/entities/reader/api/reader.api';
@@ -36,6 +37,7 @@ import {
   AskIcon,
   DisclosureRow,
   HeartIcon,
+  LoadFailed,
   MoreIcon,
   OptionSheet,
   ScreenHeader,
@@ -363,6 +365,8 @@ export default function SentenceScreen() {
             }
             expressions={!threadMode}
           />
+        ) : isUnreachable(sentence.error) ? (
+          <LoadFailed error={sentence.error} onRetry={sentence.refetch} />
         ) : (
           <AppText style={styles.missing}>
             {sentence.error?.message ?? '담아둔 문장을 찾지 못했어요.'}

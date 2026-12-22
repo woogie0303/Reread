@@ -4,7 +4,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSentenceFeed } from '@/entities/sentence/api/feed.api';
 import { SentenceCard } from '@/entities/sentence/ui/sentence-card';
 import { color, type } from '@/shared/config';
-import { AppText, EmptyState, Tap } from '@/shared/ui';
+import { AppText, EmptyState, LoadFailed, Tap } from '@/shared/ui';
 import {
   DRAWER_MATCH,
   DrawerFilterRow,
@@ -36,7 +36,7 @@ export function DrawerList({
   onOpen?: (sentenceId: string, liked: boolean) => void;
 }) {
   const [picked, setPicked] = useState<DrawerFilter>();
-  const { feed, isPending, error, hasMore, loadingMore, loadMore } =
+  const { feed, isPending, error, retry, hasMore, loadingMore, loadMore } =
     useSentenceFeed();
 
   /**
@@ -63,7 +63,7 @@ export function DrawerList({
       <DrawerFilterRow
         value={filter}
         onChange={setPicked}
-        count={byFilter.length}
+        count={isPending || error ? undefined : byFilter.length}
       />
 
       {isPending ? (
@@ -72,10 +72,10 @@ export function DrawerList({
           color={color.text.assistive}
         />
       ) : error ? (
-        <EmptyState
-          mark="blocked"
+        <LoadFailed
           title="목록을 불러오지 못했어요"
-          body={error.message}
+          error={error}
+          onRetry={retry}
         />
       ) : rows.length ? (
         <View style={styles.list}>

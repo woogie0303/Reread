@@ -6,7 +6,7 @@ import { useGetReadingBooks } from '@/entities/book/api/book.api';
 import { useTodayItem } from '@/entities/lexical-item/api/item.api';
 import { useGetReadingWeek } from '@/entities/reading/api/reading.api';
 import { color, gutter } from '@/shared/config';
-import { ActionButton, EmptyState } from '@/shared/ui';
+import { ActionButton, EmptyState, LoadFailed } from '@/shared/ui';
 import { useOpenScan } from '@/widgets/capture/lib/use-open-scan';
 import { BookHero } from '@/widgets/book-hero/ui/book-hero';
 import { ReadingShelf } from '@/widgets/reading-shelf/ui/reading-shelf';
@@ -37,13 +37,18 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const openScan = useOpenScan();
-  const { data: shelf, isPending } = useGetReadingBooks();
+  const { data: shelf, isPending, error, refetch } = useGetReadingBooks();
   /** 맨 위에 크게 서는 한 권과, 그 아래 줄에 서는 나머지 */
   const reading = shelf?.[0];
   const others = (shelf?.slice(1) ?? []).map((row) => row.book);
   const { data: week } = useGetReadingWeek();
   const { today } = useTodayItem();
   const book = reading?.book;
+
+  /** 읽는 책이 없어도 선다 — 읽기 기록(달력)으로 가는 문이 홈의 이 판 하나다 */
+  const weekPanel = week ? (
+    <ReadingWeekChart week={week} onPress={() => router.push('/genres')} />
+  ) : null;
 
   const openBook = (id: string) =>
     router.push({ pathname: '/book/[id]', params: { id } });
@@ -87,12 +92,7 @@ export default function HomeScreen() {
             onPressBook={openBook}
             onAdd={() => router.push('/book-pick')}
           />
-          {week ? (
-            <ReadingWeekChart
-              week={week}
-              onPress={() => router.push('/genres')}
-            />
-          ) : null}
+          {weekPanel}
           {/* 담아둔 것이 없어도 자리는 남긴다 — 비면 화면이 덜 만들어진 것처럼 보인다 */}
           {today ? (
             <TodayItem
@@ -108,20 +108,27 @@ export default function HomeScreen() {
             <TodayItemEmpty />
           )}
         </>
+      ) : !shelf ? (
+        <View style={styles.blank}>
+          <LoadFailed error={error} onRetry={refetch} />
+        </View>
       ) : (
         /* 책이 한 권도 없으면 선반만 덩그러니 두지 않는다 — 여기서 할 일은 하나다 */
-        <View style={styles.blank}>
-          <EmptyState
-            mark="empty"
-            title="아직 읽고 있는 책이 없어요"
-            body="읽던 원서를 한 권 등록하면, 막힌 문장을 여기서 바로 물어볼 수 있어요."
-          />
-          <ActionButton
-            label="책 추가하기"
-            onPress={() => router.push('/book-pick')}
-            style={{ alignSelf: 'stretch' }}
-          />
-        </View>
+        <>
+          <View style={styles.blank}>
+            <EmptyState
+              mark="empty"
+              title="아직 읽고 있는 책이 없어요"
+              body="읽던 원서를 한 권 등록하면, 막힌 문장을 여기서 바로 물어볼 수 있어요."
+            />
+            <ActionButton
+              label="책 추가하기"
+              onPress={() => router.push('/book-pick')}
+              style={{ alignSelf: 'stretch' }}
+            />
+          </View>
+          {weekPanel}
+        </>
       )}
     </ScrollView>
   );

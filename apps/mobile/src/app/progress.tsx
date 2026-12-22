@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -65,6 +65,22 @@ export default function ProgressScreen() {
     0;
   const [edited, setPage] = useState<string>();
   const page = edited ?? (last > 0 ? String(last) : '');
+
+  /**
+   * 적혀 있던 쪽을 통째로 골라 둔다 — 새 숫자를 치면 바로 바뀐다. `selectTextOnFocus`만으로는
+   * 열리면서 잡힌 포커스에서 골라지지 않아, 200 뒤에 215가 이어 붙었다.
+   */
+  const input = useRef<TextInput>(null);
+  const selectAll = () =>
+    requestAnimationFrame(() => input.current?.setSelection(0, page.length));
+  useEffect(() => {
+    if (edited !== undefined || !last) return;
+    const timer = setTimeout(
+      () => input.current?.setSelection(0, String(last).length),
+      50,
+    );
+    return () => clearTimeout(timer);
+  }, [last, edited]);
 
   const typed = Number(page);
   const total = book?.pages ?? 0;
@@ -168,11 +184,12 @@ export default function ProgressScreen() {
 
         <View style={styles.field}>
           <TextInput
+            ref={input}
             value={page}
+            onFocus={selectAll}
             onChangeText={setPage}
             keyboardType="number-pad"
             autoFocus
-            selectTextOnFocus
             placeholder="0"
             placeholderTextColor={color.text.assistive}
             style={styles.input}

@@ -9,6 +9,7 @@ import { savedLabel } from '@/shared/lib/date';
 import {
   AppText,
   EmptyState,
+  LoadFailed,
   Quote,
   ScreenHeader,
   SectionSwitch,
@@ -30,9 +31,9 @@ const SHELVES: SectionOption<Shelf>[] = [
 export default function BookshelfScreen() {
   const router = useRouter();
   const [shelf, setShelf] = useState<Shelf>('finished');
-  const { data: all = [], isPending } = useGetBooks();
+  const { data, isPending, error, refetch } = useGetBooks();
   /** ISO 시각은 글자 순서가 곧 시간 순서다 */
-  const books = all
+  const books = (data ?? [])
     .filter((book) => book.status === shelf)
     .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
 
@@ -52,6 +53,8 @@ export default function BookshelfScreen() {
 
         {isPending ? (
           <ActivityIndicator color={color.text.assistive} />
+        ) : !data ? (
+          <LoadFailed error={error} onRetry={refetch} />
         ) : books.length ? (
           books.map((book) => (
             <Tap
@@ -73,7 +76,9 @@ export default function BookshelfScreen() {
                 </AppText>
               </View>
               {book.endedAt ? (
-                <AppText style={styles.when}>{savedLabel(book.endedAt)}</AppText>
+                <AppText style={styles.when}>
+                  {savedLabel(book.endedAt)}
+                </AppText>
               ) : null}
             </Tap>
           ))

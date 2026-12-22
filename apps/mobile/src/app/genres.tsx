@@ -9,7 +9,7 @@ import {
   useGetReadingWeek,
 } from '@/entities/reading/api/reading.api';
 import { color, gutter, type } from '@/shared/config';
-import { AppText, EmptyState, ScreenHeader } from '@/shared/ui';
+import { AppText, EmptyState, LoadFailed, ScreenHeader } from '@/shared/ui';
 import { GenreCloud } from '@/widgets/genre-cloud/ui/genre-cloud';
 import { ReadingCalendar } from '@/widgets/reading-calendar/ui/reading-calendar';
 
@@ -64,6 +64,9 @@ export default function ReadingReportScreen() {
     !week?.days &&
     !calendar.data?.some((day) => day.read);
 
+  /** 셋 중 하나라도 못 받으면 숫자가 0으로 보인다 — 기록이 없는 것처럼 말하지 않는다 */
+  const failed = [genres, rangeQuery, weekQuery].filter((q) => !q.data);
+
   const prevMonth = () => {
     if (month === 1) {
       setYear((y) => y - 1);
@@ -99,7 +102,12 @@ export default function ReadingReportScreen() {
             style={styles.spinner}
             color={color.text.assistive}
           />
-        ) : empty ? (
+        ) : failed.length ? (
+          <LoadFailed
+            error={failed[0].error}
+            onRetry={() => failed.forEach((query) => void query.refetch())}
+          />
+        ) : empty && !calendar.isError ? (
           <EmptyState
             mark="no-history"
             title="아직 읽은 기록이 없어요"
@@ -137,6 +145,13 @@ export default function ReadingReportScreen() {
               </>
             ) : null}
 
+            {calendar.isError && !calendar.data ? (
+              <LoadFailed
+                compact
+                error={calendar.error}
+                onRetry={calendar.refetch}
+              />
+            ) : null}
             <ReadingCalendar
               year={year}
               month={month}
