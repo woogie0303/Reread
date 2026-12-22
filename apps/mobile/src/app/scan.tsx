@@ -21,6 +21,8 @@ import {
 } from '@/entities/sentence/lib/anonymous-limit';
 import { usePostSentence } from '@/entities/sentence/api/sentence.api';
 import { color, gutter, ink, type } from '@/shared/config';
+import { Unauthenticated } from '@/shared/api/client';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import {
   followEdit,
   limitMessage,
@@ -319,7 +321,8 @@ export default function ScanScreen() {
       }
     } catch (error) {
       const failure = explainAskError(error);
-      Alert.alert(failure.title, failure.message);
+      if (!(error instanceof Unauthenticated))
+        Alert.alert(failure.title, failure.message);
       /** 늦은 것일 뿐 문장은 담겨 있다 — 막다른 길로 두지 않고 기다리는 문장으로 보낸다 */
       if (failure.saved) router.replace('/pending');
     }
@@ -346,7 +349,7 @@ export default function ScanScreen() {
         offerSignIn(() => router.push('/sign-in'));
         return;
       }
-      Alert.alert('담지 못했어요', error instanceof Error ? error.message : '');
+      alertFailure('담지 못했어요', error);
     }
   };
 

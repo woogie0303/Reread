@@ -22,6 +22,7 @@ import {
   usePostReadingDay,
 } from '@/entities/reading/api/reading.api';
 import { color, gutter, type } from '@/shared/config';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import { dayKey } from '@/shared/lib/date';
 import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import {
@@ -102,7 +103,7 @@ export default function ProgressScreen() {
 
   const fail = (title: string, error: unknown) => {
     lock.release();
-    Alert.alert(title, error instanceof Error ? error.message : '');
+    alertFailure(title, error);
   };
 
   /** 마지막 쪽을 적었다고 다 읽음으로 바꾸지 않는다 — 부록이 남았을 수도 있다 */
@@ -116,10 +117,7 @@ export default function ProgressScreen() {
             await status.mutateAsync('finish');
             showToast('다 읽은 책으로 옮겼어요');
           } catch (error) {
-            Alert.alert(
-              '바꾸지 못했어요',
-              error instanceof Error ? error.message : '',
-            );
+            alertFailure('바꾸지 못했어요', error);
           }
           router.back();
         },

@@ -5,6 +5,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { color } from '@/shared/config';
@@ -91,6 +92,25 @@ function Gate() {
     router.push({ pathname: '/item/[id]', params: { id: itemId } });
   }, [response, status, router]);
 
+  /**
+   * 쓰는 중에 익명 독자의 토큰이 죽어 새 독자로 들어왔다. 열려 있던 화면은 앞 독자의 것이라
+   * 홈으로 데려가고 까닭을 말한다 — 말없이 비우면 기록이 사라진 고장으로 보인다.
+   */
+  const guest = useRef<string | null>(null);
+  useEffect(() => {
+    if (status !== 'in' || !reader) return;
+    const before = guest.current;
+    guest.current = reader.anonymous ? reader.id : null;
+    if (!before || !reader.anonymous || before === reader.id) return;
+
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/');
+    Alert.alert(
+      '전에 쓰던 기록을 불러올 수 없어요',
+      '새로 시작할게요. 로그인해 두면 다음부터는 기록을 잃지 않아요.',
+    );
+  }, [status, reader, router]);
+
   useEffect(() => {
     if (status === 'loading' || seen === null) return;
 
@@ -121,7 +141,11 @@ function Gate() {
       return;
     }
 
-    if (at !== 'sign-in' && at !== 'onboarding') router.replace('/sign-in');
+    if (at !== 'sign-in' && at !== 'onboarding') {
+      /** 깊은 화면에서 로그인이 끊겼으면 그 화면들을 걷는다 — 밀어서 돌아갈 곳이 아니다 */
+      if (router.canDismiss()) router.dismissAll();
+      router.replace('/sign-in');
+    }
   }, [status, seen, fresh, reader, segments, router]);
 
   return (

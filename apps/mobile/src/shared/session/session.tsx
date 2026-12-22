@@ -10,7 +10,12 @@ import {
 } from 'react';
 import type { ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { api, isUnreachable, Unauthenticated } from '@/shared/api/client';
+import {
+  api,
+  isUnreachable,
+  onUnauthenticated,
+  Unauthenticated,
+} from '@/shared/api/client';
 import { clearReminder } from '@/shared/notifications/reminder';
 import { clearTokens, readTokens, saveTokens } from '@/shared/api/tokens';
 import type {
@@ -53,10 +58,10 @@ type Session = {
   reviewSignIn: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   /**
-   * 계정을 지운 뒤에 — 이 기기를 처음 깐 것처럼 되돌리고 익명으로 새로 들어간다.
-   * 서버에서 이미 지워진 계정이라 로그아웃 요청은 보내지 않는다.
+   * 계정을 지우고(`remove`) 이 기기를 처음 깐 것처럼 되돌려 익명으로 새로 들어간다.
+   * 서버에서 지워진 계정이라 로그아웃 요청은 보내지 않는다. 지우지 못하면 그대로 던진다.
    */
-  forget: () => Promise<void>;
+  forget: (remove: () => Promise<void>) => Promise<void>;
 };
 
 const SessionContext = createContext<Session | null>(null);
@@ -112,9 +117,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /**
    * 들어갈 길을 고른다. 저장된 토큰이 있으면 그걸로 먼저 들어가고, 죽었으면 지운다.
    * 서버에 닿지 못한 것뿐이면 토큰을 지키고 새 독자도 만들지 않는다. `anonymous`일 때만 익명으로 들어간다.
+   * `ended`는 쓰는 중에 토큰이 죽어 다시 들어가는 때다.
    */
   const open = useCallback(
-    async (anonymous: boolean) => {
+    async (anonymous: boolean, ended = false) => {
       const stored = await readTokens();
       if (stored) {
         try {
@@ -140,6 +146,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
 
       if (!anonymous) {
+        if (ended) {
+          /** 왜 로그인 화면이 섰는지 말하고, 앞사람의 기록을 남기지 않는다 */
+          setProblem(new Unauthenticated().message);
+          queryClient.clear();
+          setReader(null);
+        }
         setStatus('out');
         return;
       }
@@ -152,37 +164,61 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [enter, fail, queryClient],
   );
 
+  /** 지금 로그인해 쓰는 사람인지 */
+  const member = useRef(false);
   const opening = useRef<Promise<void> | null>(null);
   /**
    * 앱을 열 때와 다시 시도할 때 같은 길로 들어간다. 한 번에 하나만 돈다 — 버튼과 자동
    * 재시도가 겹치면 익명 독자가 둘 생길 수 있다.
    */
-  const start = useCallback(() => {
-    opening.current ??= (async () => {
-      try {
-        /**
-         * 상태가 'loading'을 벗어나기 전에 정한다 — 문(`Gate`)이 그 순간 안내를 띄울지
-         * 고르는데, 그때 이 값이 아직 없으면 처음 온 기기에서 안내를 건너뛴다.
-         */
-        const [stored, last] = await Promise.all([
-          readTokens(),
-          readLastProvider(),
-        ]);
-        setFresh(!stored);
-        /** 이 기기에서 로그인한 적이 있으면 익명으로 들이지 않고 로그인 화면을 보인다 */
-        await open(!last);
-      } catch (error) {
-        fail(error);
-      }
-    })().finally(() => {
-      opening.current = null;
-    });
-    return opening.current;
-  }, [open, fail]);
+  const start = useCallback(
+    (ended = false) => {
+      opening.current ??= (async () => {
+        try {
+          /**
+           * 상태가 'loading'을 벗어나기 전에 정한다 — 문(`Gate`)이 그 순간 안내를 띄울지
+           * 고르는데, 그때 이 값이 아직 없으면 처음 온 기기에서 안내를 건너뛴다.
+           */
+          const [stored, last] = await Promise.all([
+            readTokens(),
+            readLastProvider(),
+          ]);
+          setFresh(!stored);
+          /**
+           * 이 기기에서 로그인한 적이 있으면 익명으로 들이지 않고 로그인 화면을 보인다.
+           * 방금까지 로그인해 쓰던 사람도 같다 — '최근 로그인'이 적히지 않은 계정도 있다.
+           */
+          await open(!last && !(ended && member.current), ended);
+        } catch (error) {
+          fail(error);
+        }
+      })().finally(() => {
+        opening.current = null;
+      });
+      return opening.current;
+    },
+    [open, fail],
+  );
 
   useEffect(() => {
     void start();
   }, [start]);
+
+  /** 들어와 있을 때만 듣는다 — 스스로 나가는 중에 받은 401로 다시 들어가면 안 된다 */
+  const inside = useRef(false);
+  useEffect(() => {
+    inside.current = status === 'in';
+    member.current = Boolean(reader && !reader.anonymous);
+  }, [status, reader]);
+
+  /** 쓰는 중에 토큰이 죽으면 앱을 껐다 켠 것과 같은 길로 다시 들어간다 */
+  useEffect(
+    () =>
+      onUnauthenticated(() => {
+        if (inside.current) void start(true);
+      }),
+    [start],
+  );
 
   /**
    * 서버가 돌아오면 앱을 껐다 켜지 않아도 이어지게 한다. 저장된 독자가 있을 때만 저절로
@@ -190,7 +226,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    */
   useEffect(() => {
     if (status !== 'offline' || fresh) return;
-    const timer = setInterval(start, RETRY_EVERY);
+    const timer = setInterval(() => void start(), RETRY_EVERY);
     const app = AppState.addEventListener('change', (next) => {
       if (next === 'active') void start();
     });
@@ -206,7 +242,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reader,
       problem,
       fresh,
-      retry: start,
+      retry: () => start(),
       signIn: async (provider) => {
         await enter(await signInWith(provider));
         await saveLastProvider(provider);
@@ -214,6 +250,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reviewSignIn: async (username, password) =>
         enter(await doReviewSignIn(username, password)),
       signOut: async () => {
+        inside.current = false;
         /** 남의 계정으로 알림이 울리지 않게 — 예약과 설정을 먼저 지운다 */
         await clearReminder();
         const stored = await readTokens();
@@ -230,7 +267,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setReader(null);
         setStatus('out');
       },
-      forget: async () => {
+      forget: async (remove) => {
+        /**
+         * 서버가 지운 뒤 답이 오기 전에 다른 화면이 401을 받을 수 있다. 그것을 토큰이 죽은
+         * 것으로 들으면 삭제가 끝나기 전에 로그인 화면이 선다.
+         */
+        inside.current = false;
+        try {
+          await remove();
+        } catch (error) {
+          inside.current = true;
+          if (error instanceof Unauthenticated) void start(true);
+          throw error;
+        }
         /**
          * 계정을 지운 사람은 이 앱과의 연결을 끊은 것이다 — 이 기기를 '로그인했던 기기'로
          * 붙들어 로그인 화면에 세울 이유가 없다. 알림·토큰·'최근 로그인'을 지우고, 처음
