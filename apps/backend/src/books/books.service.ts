@@ -8,6 +8,7 @@ import { Model, Types } from 'mongoose';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Ask } from '../asks/ask.schema';
 import { assertPageInBook } from '../common/page-in-book';
+import { dayIn, type Day } from '../common/time-zone';
 import { LexicalItem } from '../items/lexical-item.schema';
 import { ReadingService } from '../reading/reading.service';
 import { Sentence } from '../sentences/sentence.schema';
@@ -23,15 +24,20 @@ const LOCK_MS = 5_000;
 /** 차례를 기다리는 시간. 이만큼 기다렸으면 남은 잠금을 무시하고 가져온다. */
 const LOCK_WAIT_MS = 6_000;
 
-/** 적어 둔 뒤로 진도가 그대로일 때만 쓸 수 있다 — 옛 서버가 옮겼으면 기록도 달라져 있다 */
-function liveCorrection(book: Book): Correction | undefined {
+/**
+ * 줄인 그날, 그 뒤로 진도가 그대로일 때만 쓸 수 있다. 며칠 뒤 그 쪽을 지나가는 것은 읽은
+ * 것이고, 옛 서버가 그 사이 진도를 옮겼으면 기록도 달라져 있다.
+ */
+function liveCorrection(book: Book, today: Day): Correction | undefined {
   const { correction, currentPage } = book;
-  return correction?.to === currentPage ? correction : undefined;
+  return correction?.day === today && correction.to === currentPage
+    ? correction
+    : undefined;
 }
 
 /** `page`로 옮기는 것이 마지막에 줄인 것을 되돌리는 일이면 그 줄인 일 */
-function undoOf(book: Book, page: number): Correction | undefined {
-  const correction = liveCorrection(book);
+function undoOf(book: Book, page: number, today: Day): Correction | undefined {
+  const correction = liveCorrection(book, today);
   return correction && page >= correction.page ? correction : undefined;
 }
 
@@ -99,8 +105,9 @@ export class BooksService {
     id: string,
     dto: UpdateBookDto,
     zone: string,
+    now = new Date(),
   ): Promise<BookDocument> {
-    const apply = () => this.applyUpdate(readerId, id, dto, zone);
+    const apply = () => this.applyUpdate(readerId, id, dto, zone, now);
     return dto.currentPage === undefined
       ? apply()
       : this.inTurn(readerId, id, apply);
@@ -158,6 +165,7 @@ export class BooksService {
     id: string,
     dto: UpdateBookDto,
     zone: string,
+    now: Date,
   ): Promise<BookDocument> {
     const current = await this.books
       .findOne({ _id: id, readerId: new Types.ObjectId(readerId) })
@@ -177,7 +185,8 @@ export class BooksService {
     );
     const page = dto.currentPage;
     /** 줄인 것을 되돌리는 중이면 줄이기 전의 쪽을 넘은 만큼만 새로 읽은 것이다 */
-    const undo = page === undefined ? undefined : undoOf(current, page);
+    const undo =
+      page === undefined ? undefined : undoOf(current, page, dayIn(now, zone));
     const forward =
       page !== undefined && page > (undo?.page ?? current.currentPage);
 
@@ -187,7 +196,7 @@ export class BooksService {
       delete set.pages;
       unset.pages = 1;
     }
-    if (forward && !dto.lastReadAt) set.lastReadAt = new Date();
+    if (forward && !dto.lastReadAt) set.lastReadAt = now;
     /** 그만 읽던 책을 더 읽었으면 다시 읽는 중이고, 다 읽었으면 그만 읽은 책이 아니다 */
     if (forward || dto.finishedAt) unset.stoppedAt = 1;
     if (page !== undefined && page > current.currentPage) unset.correction = 1;
@@ -220,7 +229,8 @@ export class BooksService {
       );
     }
 
-    if (page !== undefined) await this.follow(readerId, before, page, zone);
+    if (page !== undefined)
+      await this.follow(readerId, before, page, zone, now);
     return this.find(readerId, id);
   }
 
@@ -230,11 +240,13 @@ export class BooksService {
     book: BookDocument,
     page: number,
     zone: string,
+    now: Date,
   ): Promise<void> {
-    const undo = undoOf(book, page);
+    const today = dayIn(now, zone);
+    const undo = undoOf(book, page, today);
     if (undo) {
       await this.reading.restore(readerId, book.id, undo.trimmed);
-      await this.reading.record(readerId, book.id, page - undo.page, zone);
+      await this.reading.record(readerId, book.id, page - undo.page, zone, now);
       return;
     }
     if (page >= book.currentPage) {
@@ -243,6 +255,7 @@ export class BooksService {
         book.id,
         page - book.currentPage,
         zone,
+        now,
       );
       return;
     }
@@ -254,10 +267,12 @@ export class BooksService {
       book.id,
       Math.max(page, start) - book.currentPage,
       zone,
+      now,
     );
-    /** 잇달아 줄였으면 맨 처음 줄이기 전으로 되돌릴 수 있게 이어 적는다 */
-    const earlier = liveCorrection(book);
+    /** 같은 날 잇달아 줄였으면 맨 처음 줄이기 전으로 되돌릴 수 있게 이어 적는다 */
+    const earlier = liveCorrection(book, today);
     const correction: Correction = {
+      day: today,
       page: earlier?.page ?? book.currentPage,
       startPage: earlier
         ? earlier.startPage

@@ -84,20 +84,31 @@ idempotent: ensure the row, then push the mark only if an equal one is absent.
   a reader from saving. Servers from before this rule ignore the lease, so the first deploy is
   unprotected while the old server is still running.
 - Moving `currentPage` backwards corrects a typo. Only `POST /books/:id/reread` starts a new read.
-- The last backwards move is kept on the book (`correction`: the page and `startPage` before it, and
-  the pages taken from each date). Moving forward to that page or past it undoes the correction: the
-  pages return to their own dates and only the excess counts for today. Any forward move clears it.
+- The last backwards move is kept on the book (`correction`: its date, the page and `startPage` before
+  it, and the pages taken from each date). Moving forward to that page or past it **on the same date**
+  undoes the correction: the pages return to their own dates and only the excess counts for today. On
+  a later date it is ordinary reading. Any forward move clears it; until then it stays on the book.
+
+Known limits:
+
+- A wrong decrease that is fixed on a later date counts the difference as read that day.
+- Within one date, undoing a wrong decrease and reading past a corrected page look the same. If 53 was
+  a typo for 35, correcting it and then reaching 60 the same day counts 7 pages for that move, not 25.
+- If the server dies between saving a book's page and its page log, those pages are missing from the
+  log. The book's page is right, and saving the same page again does not add them.
 
 ### Before deploying this
 
-**Do not deploy until a revised privacy policy is published.** The published one
-(`docs/privacy-policy.md`) says only "읽기 기록". The revision must cover:
+The privacy policy that covers this data
+(`docs/privacy-policy.md`) took effect on 2026-12-22, so deploying is allowed. It covers:
 
 - Reading Days stay after their book is deleted, until the account is deleted.
 - What is stored: the date, how it was recorded, when it was recorded and, for page marks, the book's
   id (`reading_days`); the starting page, the date set aside, earlier finishes and the last page
   correction (`books`).
 - The time zone is received with each request to decide the date, and is not stored.
+
+Storing anything else means revising the policy first.
 
 ### Rolling back
 

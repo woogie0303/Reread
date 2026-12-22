@@ -9,6 +9,8 @@ import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { ASK_MODEL, ModelUnavailable } from '../src/asks/model/ask-model';
 import { ReaderMergeService } from '../src/auth/reader-merge.service';
+import { BooksService } from '../src/books/books.service';
+import type { UpdateBookDto } from '../src/books/dto/book.dto';
 import { addDays, dayIn, type Day } from '../src/common/time-zone';
 import { Reader } from '../src/readers/reader.schema';
 import { ReadingDay } from '../src/reading/reading-day.schema';
@@ -325,6 +327,73 @@ describe('읽기 기록 (e2e)', () => {
       });
       await move(id, 210);
       expect(await recent(3)).toEqual([190, 0, 20]);
+    });
+
+    describe('날이 바뀐 뒤', () => {
+      const first = new Date('2026-12-21T03:00:00Z');
+      const next = new Date('2026-12-22T03:00:00Z');
+      const third = new Date('2026-12-23T03:00:00Z');
+      const moveAt = async (id: string, now: Date, ...pages: number[]) => {
+        for (const currentPage of pages) {
+          await app
+            .get(BooksService)
+            .update(readerId, id, { currentPage } as UpdateBookDto, SEOUL, now);
+        }
+      };
+      const december = async () =>
+        (await reading.month(readerId, 2026, 12))
+          .filter((row) => row.read)
+          .map((row) => [row.day, row.pages]);
+
+      it('35를 53으로 잘못 적었다 고친 뒤 60까지 읽으면 25쪽이다', async () => {
+        const { _id } = await addBook();
+        await moveAt(_id, first, 53, 35);
+        await moveAt(_id, next, 60);
+        expect(await december()).toEqual([
+          ['2026-12-21', 35],
+          ['2026-12-22', 25],
+        ]);
+      });
+
+      it('53쪽으로 잘못 등록했다 35로 고친 뒤 60까지 읽으면 25쪽이다', async () => {
+        const { _id } = await addBook({ currentPage: 53 });
+        await moveAt(_id, first, 35);
+        await moveAt(_id, next, 60);
+        expect(await december()).toEqual([['2026-12-22', 25]]);
+        expect(await call('get', `/books/${_id}`)).toMatchObject({
+          startPage: 35,
+        });
+      });
+
+      it('줄이기 전과 똑같은 쪽까지 읽어도 읽은 날이다', async () => {
+        const { _id } = await addBook();
+        await moveAt(_id, first, 53, 35);
+        await moveAt(_id, next, 53);
+        expect(await december()).toEqual([
+          ['2026-12-21', 35],
+          ['2026-12-22', 18],
+        ]);
+      });
+
+      it('날을 넘겨 다시 줄였으면 그날 줄인 것만 되돌린다', async () => {
+        const { _id } = await addBook();
+        await moveAt(_id, first, 100, 80);
+        await moveAt(_id, next, 20, 80);
+        expect(await december()).toEqual([['2026-12-21', 80]]);
+        await moveAt(_id, third, 90);
+        expect(await december()).toEqual([
+          ['2026-12-21', 80],
+          ['2026-12-23', 10],
+        ]);
+      });
+
+      it('날은 독자의 시간대로 바뀐다', async () => {
+        const { _id } = await addBook({ currentPage: 200 });
+        /** 서울의 23:59와 다음 날 00:01 — UTC로는 같은 날이다 */
+        await moveAt(_id, new Date('2026-12-21T14:59:00Z'), 20);
+        await moveAt(_id, new Date('2026-12-21T15:01:00Z'), 200);
+        expect(await december()).toEqual([['2026-12-22', 180]]);
+      });
     });
 
     it('지금 쪽이 시작한 쪽보다 앞인 책은 옮긴 만큼만 센다', async () => {

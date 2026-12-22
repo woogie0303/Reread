@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
+import type { Day } from '../common/time-zone';
 
 /**
  * 장르 갈래. 책 검색(카카오·Open Library)은 장르를 안 주거나(카카오) 정돈되지 않은
@@ -83,9 +84,14 @@ const TrimmedPagesSchema = SchemaFactory.createForClass(TrimmedPages);
 /**
  * 마지막으로 진도를 줄인 일. 200쪽을 20쪽으로 잘못 적었다가 200쪽으로 바로잡으면, 180쪽을
  * 새로 읽은 것이 아니라 줄인 것을 되돌린 것이다 — 그때 되살리려고 하나만 적어 둔다.
+ * 줄인 그날에만 쓴다. 날이 바뀐 뒤 그 쪽을 지나가면 정말 거기까지 읽은 것으로 본다.
  */
 @Schema({ _id: false })
 export class Correction {
+  /** 줄인 날 — 독자의 시간대로 정한 날짜 */
+  @Prop({ type: String, required: true })
+  day!: Day;
+
   /** 줄이기 전의 쪽. 여기까지 다시 오면 되돌린 것으로 본다. */
   @Prop({ required: true })
   page!: number;
