@@ -8,6 +8,7 @@ on:
     paths:
       - site/**
       - docs/privacy-policy.md
+      - docs/privacy-policy-[0-9]*.md
       - .github/workflows/pages.yml
   workflow_dispatch:
 

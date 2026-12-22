@@ -1,13 +1,23 @@
 # reread.cloud — 홈페이지와 개인정보 처리방침
 
-정적 페이지 두 장이다. 앱 서버(`api.reread.cloud`, Render)와는 따로 산다.
+정적 페이지다. 앱 서버(`api.reread.cloud`, Render)와는 따로 산다.
 
 | 주소 | 파일 |
 |---|---|
 | `https://reread.cloud/` | `index.html` |
 | `https://reread.cloud/privacy` | `docs/privacy-policy.md` → `build.mjs`가 `privacy/index.html`을 만든다 |
+| `https://reread.cloud/privacy/2026-10-07/` | `docs/privacy-policy-2026-10-07.md` — 이전 방침. 날짜는 그 방침의 시행일이다 |
 
-**방침을 고칠 때는 `docs/privacy-policy.md`만 고친다.** 미리 보려면 `node site/build.mjs`로 만들고
+**방침을 바꿀 때**는 셋을 한 번에 `main`에 올린다.
+
+1. 지금 `docs/privacy-policy.md`를 `docs/privacy-policy-<지금 시행일>.md`로 복사한다(예: `privacy-policy-2026-10-07.md`).
+2. `docs/privacy-policy.md`를 새 방침으로 바꾸고 공고일자와 시행일자를 새로 적는다.
+3. 새 방침의 16조에 `https://reread.cloud/privacy/<지금 시행일>/` 링크를 단다.
+
+이전 방침의 안내 문구와 최신 방침 링크는 `build.mjs`가 단다. 빈칸(【】)이 남았거나 날짜, 이전 방침 링크가
+맞지 않으면 `build.mjs`가 멈추고 배포도 되지 않는다. 이미 올린 이전 방침은 고치지 않는다.
+
+미리 보려면 `node site/build.mjs`로 만들고
 `site/`를 아무 정적 서버로 연다(`python3 -m http.server -d site`). 만든 `site/privacy/`는 git에
 넣지 않는다 — 배포 워크플로(`.github/workflows/pages.yml`)가 올리기 전에 같은 일을 한다.
 
