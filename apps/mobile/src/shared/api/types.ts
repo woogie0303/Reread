@@ -90,6 +90,12 @@ export type ApiEncounter = {
   savedAt: string;
 };
 
+/**
+ * 쓰임 — 모델이 이 표현으로 지은, 같은 뜻의 다른 문장(ADR-0005). 책에서 온 문장이 아니다.
+ * `surface`는 `text` 안에서 표현이 쓰인 꼴이고, 없으면 밑줄을 긋지 않는다.
+ */
+export type ApiUsage = { text: string; surface?: string; translation: string };
+
 export type ApiItem = {
   _id: string;
   term: string;
@@ -97,6 +103,8 @@ export type ApiItem = {
   status: ItemStatus;
   encounters: ApiEncounter[];
   confusedWith?: { itemId: string; note: string };
+  /** 쓰임이 생기기 전에 담은 표현이나 예전 서버에는 없다 */
+  usages?: ApiUsage[];
   createdAt: string;
   updatedAt: string;
 };

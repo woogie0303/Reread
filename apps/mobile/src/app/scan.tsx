@@ -1,4 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { launchImageLibraryAsync } from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -36,6 +37,7 @@ import {
 import { usePicks } from '@/shared/ocr/use-picks';
 import {
   ActionButton,
+  AlbumIcon,
   AppText,
   AskingOverlay,
   HeaderAction,
@@ -153,23 +155,42 @@ export default function ScanScreen() {
 
   const shoot = async () => {
     if (!camera.current || reading) return;
+    await readPhoto(async () => {
+      const photo = await camera.current?.takePictureAsync({ quality: 0.8 });
+      if (!photo?.uri) throw new Error('사진을 찍지 못했어요.');
+      return photo;
+    });
+  };
+
+  /**
+   * 앨범에서 고른 쪽 사진도 찍은 사진과 같은 길로 간다 — 미리 찍어 둔 쪽에서 고를 때,
+   * 그리고 카메라가 없는 시뮬레이터에서. 고르다 그만두면 아무 일도 없다.
+   */
+  const pickFromAlbum = async () => {
+    if (reading) return;
+    const result = await launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 1,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    await readPhoto(async () => asset);
+  };
+
+  /** 사진 한 장을 받아 글자와 좌표를 읽고, 그 위에서 고를 수 있게 세운다 */
+  const readPhoto = async (
+    take: () => Promise<{ uri: string; width: number; height: number }>,
+  ) => {
     setReading(true);
     try {
-      const photo = await camera.current.takePictureAsync({ quality: 0.8 });
-      if (!photo?.uri) throw new Error('사진을 찍지 못했어요.');
-
+      const photo = await take();
       const read = await readLines(photo.uri, languagesFor(book));
-      if (!read.lines.length)
-        throw new Error('글자를 읽지 못했어요. 더 가까이서 찍어보세요.');
-
       /**
        * 단어 좌표가 없으면 사진 위에서 짚을 수 없다 — 줄을 문장으로 이어 주던 서버
        * 호출은 걷어냈다. 좌표를 주는 곳은 iOS(Apple Vision)뿐이다.
        */
-      if (!read.words.length)
-        throw new Error(
-          '이 기기에서는 사진 위에서 문장을 고를 수 없어요. 직접 적어서 물어봐 주세요.',
-        );
+      if (!read.lines.length || !read.words.length)
+        throw new Error('글자를 읽지 못했어요');
 
       /** 좌표를 준 인식기가 잰 크기가 우선이다 — 좌표가 그 크기에 기대고 있다 */
       setShot({
@@ -178,11 +199,12 @@ export default function ScanScreen() {
         height: read.height ?? photo.height,
       });
       setWords(read.words);
-    } catch (error) {
-      Alert.alert(
-        '다시 찍어볼까요',
-        error instanceof Error ? error.message : '',
-      );
+    } catch {
+      /**
+       * 찍은 사진이든 앨범에서 고른 사진이든 한 줄로만 말한다 — '다시 찍어볼까요'나
+       * '더 가까이서'는 앨범에서 고른 사진에는 맞지 않는다.
+       */
+      Alert.alert('글자를 읽지 못했어요');
     } finally {
       setReading(false);
     }
@@ -382,9 +404,11 @@ export default function ScanScreen() {
           ) : null}
         </View>
 
+        {/* 셔터가 가운데에 서도록 양옆에 같은 폭의 자리를 둔다 — 왼쪽은 비우고, 오른쪽이 앨범 */}
         <View
           style={[styles.shutterRow, { paddingBottom: insets.bottom + 16 }]}
         >
+          <View style={styles.shutterSide} />
           <Tap
             style={styles.shutter}
             onPress={shoot}
@@ -394,6 +418,17 @@ export default function ScanScreen() {
           >
             <View style={styles.shutterCore} />
           </Tap>
+          <View style={styles.shutterSide}>
+            <Tap
+              style={styles.album}
+              onPress={pickFromAlbum}
+              disabled={reading}
+              accessibilityRole="button"
+              accessibilityLabel="앨범에서 고르기"
+            >
+              <AlbumIcon size={34} />
+            </Tap>
+          </View>
         </View>
       </View>
     );
@@ -544,7 +579,20 @@ const styles = StyleSheet.create({
   },
   readingLabel: { ...type.label2, color: color.text.onInk },
 
-  shutterRow: { alignItems: 'center', gap: 14, paddingTop: 4 },
+  shutterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: 4,
+    paddingHorizontal: gutter,
+  },
+  shutterSide: { flex: 1, alignItems: 'center' },
+  /** 셔터(68) 옆에서 묻히지 않을 만큼 — 아이콘은 34, 누르는 자리는 56 */
+  album: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   shutter: {
     width: 68,
     height: 68,

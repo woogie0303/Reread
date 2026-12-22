@@ -7,6 +7,7 @@ import type {
   ApiItem,
   ApiItemDetail,
   ApiSentence,
+  ApiUsage,
   ItemStatus,
 } from '@/shared/api/types';
 import { savedLabel } from '@/shared/lib/date';
@@ -20,6 +21,8 @@ export type ItemSummary = {
   met: number;
   books: Book[];
   encounters: { sentenceId: string; surface?: string }[];
+  /** 같은 뜻의 다른 문장 — 없으면 빈 배열이고, 화면은 그 자리를 그리지 않는다 */
+  usages: ApiUsage[];
   latest?: {
     sentenceId: string;
     text: string;
@@ -48,6 +51,7 @@ function toSummary(row: ApiItemSummary): ItemSummary {
       sentenceId: e.sentenceId,
       surface: e.surface,
     })),
+    usages: row.item.usages ?? [],
     gapDays: row.gapDays,
     books: row.books.map(toBook),
     latest: row.latest
@@ -89,7 +93,6 @@ export function useGetItem(id?: string) {
     queryFn: () => api<ApiItemDetail>(`/items/${id}`),
   });
 }
-
 
 export function useTodayItem() {
   const query = useGetItems();

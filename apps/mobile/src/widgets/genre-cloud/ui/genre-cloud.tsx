@@ -27,7 +27,6 @@ const MAX_SIZE = 34;
  */
 export function GenreCloud({ shares }: { shares: GenreShare[] }) {
   const known = shares.filter((share) => share.genre !== '장르 없음');
-  const unknown = shares.find((share) => share.genre === '장르 없음');
   const maxPages = Math.max(1, ...known.map((share) => share.pages));
 
   return (

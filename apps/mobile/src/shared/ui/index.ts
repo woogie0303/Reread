@@ -9,6 +9,7 @@ export { DisclosureRow } from './disclosure-row';
 export { Checkbox } from './checkbox';
 export { Chip, TermChip } from './chip';
 export {
+  AlbumIcon,
   AskIcon,
   CameraIcon,
   HeartIcon,
