@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { BookCover } from '@/entities/book/ui/book-cover';
 import type { ItemSummary } from '@/entities/lexical-item/api/item.api';
+import { UsageList } from '@/entities/lexical-item/ui/usage-list';
 import { markSegments } from '@/entities/sentence/lib/segments';
 import type { SentenceCardData } from '@/entities/sentence/model/types';
 import { color, type } from '@/shared/config';
@@ -11,7 +12,8 @@ import { AltPanel, AppText, CountBadge, Icon, Quote, Tap } from '@/shared/ui';
 /**
  * 문장 하나 — 서랍에서 줄을 누르면 온다.
  *
- * 위에서 아래로 **문장 → 뜻 → 담은 표현(재회)** 순이다.
+ * 위에서 아래로 **문장 → 뜻 → 담은 표현(재회)** 순이다. 담은 표현마다 아래에 같은 뜻의
+ * 다른 문장(쓰임, ADR-0005)이 선다.
  *
  * - **뜻은 여전히 눌러야 열린다.** 상세 화면에 들어왔다고 한국어를 먼저 내밀면,
  *   눈은 아는 쪽(한국어)을 읽고 문장은 장식이 된다 — 이 앱이 거부하는 단어장이다.
@@ -144,30 +146,36 @@ export function SentenceDetail({
           {saved.map((item) => {
             const others = item.books.filter((b) => b.id !== row.book?.id);
             return (
-              <Tap
-                key={item.id}
-                style={styles.itemRow}
-                onPress={() => onOpenItem(item.id)}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.term}${item.met > 1 ? `, ${item.met}번 만남` : ''}, 만난 문장 모두 보기`}
-              >
-                <View style={styles.itemText}>
-                  <View style={styles.termRow}>
-                    <Quote style={styles.term}>{item.term}</Quote>
-                    {item.met > 1 ? (
-                      <CountBadge label={`${item.met}번 만남`} />
+              <View key={item.id} style={styles.itemBlock}>
+                <Tap
+                  style={styles.itemRow}
+                  onPress={() => onOpenItem(item.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.term}${item.met > 1 ? `, ${item.met}번 만남` : ''}, 만난 문장 모두 보기`}
+                >
+                  <View style={styles.itemText}>
+                    <View style={styles.termRow}>
+                      <Quote style={styles.term}>{item.term}</Quote>
+                      {item.met > 1 ? (
+                        <CountBadge label={`${item.met}번 만남`} />
+                      ) : null}
+                    </View>
+                    <AppText style={styles.meaning}>{item.meaning}</AppText>
+                    {others.length ? (
+                      <AppText numberOfLines={1} style={styles.others}>
+                        {others.length === 1
+                          ? `「${others[0].title}」에서도 만났어요`
+                          : `「${others[0].title}」 외 ${others.length - 1}권에서도 만났어요`}
+                      </AppText>
                     ) : null}
                   </View>
-                  <AppText style={styles.meaning}>{item.meaning}</AppText>
-                  {others.length ? (
-                    <AppText numberOfLines={1} style={styles.others}>
-                      {others.length === 1
-                        ? `「${others[0].title}」에서도 만났어요`
-                        : `「${others[0].title}」 외 ${others.length - 1}권에서도 만났어요`}
-                    </AppText>
-                  ) : null}
-                </View>
-              </Tap>
+                </Tap>
+                {/*
+                  쓰임은 표현 줄의 Tap 밖에 둔다 — 안에 두면 뜻을 열려고 누른 것이
+                  표현 화면으로 넘어간다.
+                */}
+                <UsageList usages={item.usages} style={styles.usages} />
+              </View>
             );
           })}
         </View>
@@ -225,13 +233,18 @@ const styles = StyleSheet.create({
     color: color.text.secondary,
     marginBottom: 4,
   },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  itemBlock: {
     paddingVertical: 12,
+    gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.border.subtle,
+  },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  /** 표현 아래로 한 칸 들여 — 이 표현에 딸린 것임이 보이게 */
+  usages: {
+    paddingLeft: 12,
+    borderLeftWidth: 2,
+    borderLeftColor: color.border.subtle,
   },
   itemText: { flex: 1, minWidth: 0, gap: 4 },
   termRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

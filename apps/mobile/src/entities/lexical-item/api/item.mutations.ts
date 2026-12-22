@@ -12,7 +12,6 @@ export function usePatchItem(id: string) {
   });
 }
 
-
 export function usePostRemoveEncounters() {
   const client = useQueryClient();
   return useMutation({
@@ -34,4 +33,3 @@ export function usePostRemoveEncounters() {
     },
   });
 }
-

@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { toBook } from '@/entities/book/api/book.api';
 import { CoverThumb } from '@/entities/book/ui/cover-thumb';
+import { UsageList } from '@/entities/lexical-item/ui/usage-list';
 import { markSegments } from '@/entities/sentence/lib/segments';
 import type { ApiItemDetail } from '@/shared/api/types';
 import { color, type } from '@/shared/config';
@@ -90,6 +91,9 @@ export function ItemDetail({
           </View>
         ) : null}
       </Card>
+
+      {/* 같은 뜻의 다른 문장 — 카드 밖, 만난 문장 위. 책 문장과 갈리게 세리프를 쓰지 않는다 */}
+      <UsageList usages={item.usages ?? []} />
 
       <View style={styles.section}>
         <View style={styles.sectionHead}>

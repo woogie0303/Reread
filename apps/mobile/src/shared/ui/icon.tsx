@@ -253,6 +253,34 @@ export function CameraIcon({ size = 20, color = INK }: IconProps) {
   );
 }
 
+/**
+ * 앨범 — 미리 찍어 둔 쪽 사진을 고른다. 촬영 화면에서 셔터 옆에 선다.
+ * TODO: 디자인 문서에 없어 여기서 그렸다. `icons/*.svg`에 들어오면 교체한다.
+ */
+export function AlbumIcon({ size = 20, color = INK }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect
+        x={3.5}
+        y={4.5}
+        width={17}
+        height={15}
+        rx={2.6}
+        stroke={color}
+        strokeWidth={1.8}
+      />
+      <Circle cx={9} cy={9.6} r={1.6} stroke={color} strokeWidth={1.8} />
+      <Path
+        d="M4 17.2l4.6-4.4c.5-.5 1.3-.5 1.8 0l1.8 1.7 3.2-3.1c.5-.5 1.3-.5 1.8 0L20 14.1"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 export function MicIcon({ size = 20, color = INK }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
