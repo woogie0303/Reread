@@ -57,6 +57,26 @@ export function useUpdateBook(id: string) {
   });
 }
 
+/**
+ * 다 읽음(finish) · 그만 읽기(stop) · 둘을 되돌려 이어 읽기(resume) · 처음부터 다시
+ * 읽기(reread). 진도를 0으로 돌리는 것은 `reread`뿐이다 — 쪽수를 앞으로 고치는 일은
+ * 오타를 바로잡는 것이라 다시 읽기로 세지 않는다.
+ */
+export type BookStatusAction = 'finish' | 'stop' | 'resume' | 'reread';
+
+export function usePostBookStatus(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (action: BookStatusAction) =>
+      api<ApiBook>(`/books/${id}/${action}`, { method: 'POST' }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: booksKey }),
+        client.invalidateQueries({ queryKey: ['reading'] }),
+      ]),
+  });
+}
+
 export function useDeleteBook() {
   const client = useQueryClient();
   return useMutation({

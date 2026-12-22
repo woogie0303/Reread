@@ -22,8 +22,9 @@ import {
  * 화면 높이에 억지로 맞추지 않는다. 채울 내용이 없는데 판만 늘리면
  * 그만큼이 빈자리로 남는다 — 내용이 정하는 높이가 곧 이 판의 높이다.
  *
- * 진도와 버튼은 넘겨받았을 때만 그린다. 책 화면은 아직 안 편 책에도 빈 막대를
- * 넘긴다 — 눌러서 기록할 자리가 있어야 해서다.
+ * 진도와 버튼은 넘겨받았을 때만 그린다. 기록할 수 있는 책(`onPressProgress`)이면
+ * 쪽수를 하나도 몰라도 누를 자리가 선다 — 한때 전체 쪽수와 지금 쪽을 모두 비우고
+ * 등록한 책은 줄째 사라져서 기록할 길이 없었다.
  */
 export function BookHero({
   book,
@@ -54,12 +55,13 @@ export function BookHero({
     progress && measured ? progress.currentPage / progress.totalPages : 0;
   const actionable = Boolean(onAsk || onCapture);
   /**
-   * 진도 줄에 세울 것이 있는가. 쪽수도 읽은 쪽도 없으면 줄째 그리지 않는다 — 빈 칸을
-   * 두면 판의 간격과 칸의 여백이 남아 표지 아래가 휑하게 벌어졌다.
+   * 진도 줄에 세울 것이 있는가. 쪽수도 읽은 쪽도 없고 누를 수도 없으면 줄째 그리지
+   * 않는다 — 빈 칸을 두면 판의 간격과 칸의 여백이 남아 표지 아래가 휑하게 벌어졌다.
    */
-  const hasProgress = progress
-    ? measured || progress.currentPage > 0
-    : Boolean(book.pages);
+  const hasProgress =
+    book.status !== 'reading' ||
+    Boolean(onPressProgress) ||
+    (progress ? measured || progress.currentPage > 0 : Boolean(book.pages));
 
   return (
     <View style={[styles.panel, { paddingHorizontal: inset }]}>
@@ -104,16 +106,35 @@ export function BookHero({
           onPress={onPressProgress}
           disabled={!onPressProgress}
           accessibilityRole={onPressProgress ? 'button' : undefined}
-          accessibilityHint={onPressProgress ? '읽은 쪽 기록하기' : undefined}
+          accessibilityHint={
+            onPressProgress && (measured || progress?.currentPage)
+              ? '읽은 쪽 기록하기'
+              : undefined
+          }
           accessibilityLabel={
             progress && measured
               ? `${progress.totalPages}쪽 중 ${progress.currentPage}쪽까지 읽었어요`
               : progress && progress.currentPage > 0
                 ? `${progress.currentPage}쪽까지 읽었어요`
-                : undefined
+                : onPressProgress
+                  ? '읽은 쪽 기록하기'
+                  : undefined
           }
         >
-          {progress && measured ? (
+          {book.status !== 'reading' ? (
+            <View style={styles.pageRow}>
+              <Chip
+                label={book.status === 'finished' ? '다 읽음' : '그만 읽기'}
+                tone={book.status === 'finished' ? 'positive' : 'neutral'}
+              />
+              {progress && progress.currentPage > 0 ? (
+                <AppText style={styles.progressLabel}>
+                  {`p.${progress.currentPage}`}
+                  {measured ? ` / ${progress.totalPages}` : ''}
+                </AppText>
+              ) : null}
+            </View>
+          ) : progress && measured ? (
             <>
               <ProgressBar value={ratio} height={8} />
               {/*
@@ -141,8 +162,13 @@ export function BookHero({
                 </AppText>
               ) : null}
             </View>
-          ) : (
+          ) : book.pages ? (
             <AppText style={styles.progressLabel}>{`${book.pages}p`}</AppText>
+          ) : (
+            <View style={styles.record}>
+              <Icon name="write" size={15} color={color.primary} />
+              <AppText style={styles.recordLabel}>읽은 쪽 기록하기</AppText>
+            </View>
           )}
         </Tap>
       ) : null}
@@ -253,5 +279,16 @@ const styles = StyleSheet.create({
   /** 막대 위아래로 손가락이 닿을 자리를 준다 — 8pt 막대만으로는 누르기 어렵다 */
   progress: { gap: 8, paddingVertical: 4 },
   progressLabel: { ...type.label2, color: color.text.meta },
+  /** 막대도 배지도 없는 책의 기록 자리 — 누를 수 있다는 것이 보여야 한다 */
+  record: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: color.primaryTint,
+  },
+  recordLabel: { ...type.label2, fontWeight: '700', color: color.primary },
   pageRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

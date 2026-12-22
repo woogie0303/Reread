@@ -156,6 +156,7 @@ function Gate() {
         <Stack.Screen name="scan" />
         <Stack.Screen name="pending" />
         <Stack.Screen name="genres" />
+        <Stack.Screen name="bookshelf" />
         {/* 밀어서 닫으면 '봤다'가 적히지 않고, 로그인 전이면 돌아갈 자리도 없다 */}
         <Stack.Screen
           name="onboarding"

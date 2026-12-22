@@ -19,8 +19,8 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
  * 동안 화면 전체를 도는 표시로 덮지 않고, 빈 칸을 먼저 세운 뒤 짙기만 채운다 —
  * 달을 넘길 때마다 화면이 통째로 깜박이면 넘겨보는 맛이 없다.
  *
- * 몇 쪽을 읽었는지는 **누르기 전엔 안 보인다.** 짙기만으로 이미 '읽었다/안
- * 읽었다'는 보이고, 정확한 숫자는 궁금해서 눌러본 사람에게만 준다. 달을 옮기면
+ * 몇 쪽을 읽었는지는 **누르기 전엔 안 보인다.** 짙기만으로 이미 읽은 날인지는
+ * 보이고, 정확한 숫자는 궁금해서 눌러본 사람에게만 준다. 달을 옮기면
  * 그 말도 사라진다 — 다른 달의 날짜가 남아 있으면 지금 보는 달과 어긋난다.
  *
  * 앞으로는 가입한 달까지, 뒤로는 이번 달까지만 간다(`canPrev`·`canNext`).
@@ -59,14 +59,20 @@ export function ReadingCalendar({
 
   /** 그 달의 칸 — 서버를 기다리지 않고 달만으로 정한다 */
   const count = new Date(year, month, 0).getDate();
-  const pagesByDate = new Map(
-    (days ?? []).map((day) => [day.date.toDateString(), day.pages]),
+  const byDate = new Map(
+    (days ?? []).map((day) => [day.date.toDateString(), day]),
   );
   const monthDays: ReadingCalendarDay[] = Array.from(
     { length: count },
     (_, i) => {
       const date = new Date(year, month - 1, i + 1);
-      return { date, pages: pagesByDate.get(date.toDateString()) ?? 0 };
+      const found = byDate.get(date.toDateString());
+      return {
+        date,
+        pages: found?.pages ?? 0,
+        read: found?.read ?? false,
+        sources: found?.sources ?? [],
+      };
     },
   );
   const most = Math.max(1, ...monthDays.map((day) => day.pages));
@@ -135,7 +141,7 @@ export function ReadingCalendar({
                   key={d}
                   style={[
                     styles.cell,
-                    { backgroundColor: shade(day.pages / most, day.pages) },
+                    { backgroundColor: shade(day.pages / most, day.read) },
                     day.date.toDateString() === today ? styles.today : null,
                     shown?.date.getTime() === day.date.getTime()
                       ? styles.cellPicked
@@ -150,7 +156,7 @@ export function ReadingCalendar({
                     )
                   }
                   accessibilityRole="button"
-                  accessibilityLabel={`${dayLabel(day.date)}, ${day.pages}쪽`}
+                  accessibilityLabel={`${dayLabel(day.date)}, ${summary(day)}`}
                 />
               ) : (
                 <View key={d} style={[styles.cell, styles.blank]} />
@@ -162,17 +168,22 @@ export function ReadingCalendar({
 
       {shown ? (
         <AppText style={styles.pickedText}>
-          {dayLabel(shown.date)} ·{' '}
-          {shown.pages ? `${shown.pages}쪽 읽었어요` : '안 읽은 날이에요'}
+          {dayLabel(shown.date)} · {summary(shown)}
         </AppText>
       ) : null}
     </View>
   );
 }
 
-/** 안 읽은 날은 바탕 회색, 읽은 날은 강조색을 네 단계 짙기로 */
-function shade(ratio: number, pages: number): string {
-  if (pages <= 0) return color.fill.default;
+/** 쪽수가 없는 날은 '안 읽음'이 아니다 — 읽은 날이면 그렇게, 아니면 기록이 없다고 말한다 */
+function summary(day: ReadingCalendarDay): string {
+  if (day.pages > 0) return `${day.pages}쪽 읽었어요`;
+  return day.read ? '읽은 날이에요' : '기록이 없어요';
+}
+
+/** 기록이 없는 날은 바탕 회색, 읽은 날은 강조색을 네 단계 짙기로(쪽수가 없으면 가장 옅게) */
+function shade(ratio: number, read: boolean): string {
+  if (!read) return color.fill.default;
   if (ratio > 0.75) return accent(1);
   if (ratio > 0.5) return accent(0.7);
   if (ratio > 0.25) return accent(0.45);

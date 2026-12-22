@@ -13,9 +13,12 @@ import {
   useGetBook,
   useCurrentBook,
   useDeleteBook,
+  usePostBookStatus,
   useUpdateBook,
+  type BookStatusAction,
 } from '@/entities/book/api/book.api';
 import { color, gutter, type } from '@/shared/config';
+import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import {
   AppText,
   DisclosureRow,
@@ -25,6 +28,7 @@ import {
   StarIcon,
   Tap,
   TrashIcon,
+  showToast,
 } from '@/shared/ui';
 import { useOpenScan } from '@/widgets/capture/lib/use-open-scan';
 import { BookDetail } from '@/widgets/book-detail/ui/book-detail';
@@ -42,6 +46,8 @@ export default function BookScreen() {
   const { data: reading } = useCurrentBook();
   const remove = useDeleteBook();
   const update = useUpdateBook(id);
+  const status = usePostBookStatus(id);
+  const lock = useSubmitLock();
 
   const [menuOpen, setMenuOpen] = useState(false);
   /**
@@ -80,6 +86,32 @@ export default function BookScreen() {
     setTimeout(run, 280);
   };
 
+  const changeStatus = async (action: BookStatusAction) => {
+    if (!lock.take()) return;
+    try {
+      await status.mutateAsync(action);
+      showToast(STATUS_DONE[action]);
+    } catch (error) {
+      Alert.alert(
+        '바꾸지 못했어요',
+        error instanceof Error ? error.message : '',
+      );
+    } finally {
+      lock.release();
+    }
+  };
+
+  /** 진도가 0으로 돌아가고 되돌리는 길이 없어서 한 번 묻는다 */
+  const confirmReread = () =>
+    Alert.alert(
+      '처음부터 다시 읽을까요?',
+      '읽은 쪽이 0쪽으로 돌아가요. 담은 문장과 읽은 날은 남아요.',
+      [
+        { text: '그대로 둘게요', style: 'cancel' },
+        { text: '다시 읽기', onPress: () => changeStatus('reread') },
+      ],
+    );
+
   /**
    * 되돌릴 수 없고 딸린 것이 많아서 한 번 묻는다 — 무엇이 함께 사라지는지
    * 이름을 대서 말한다. 붉은 버튼은 확인 창에서만 쓴다(문장 지우기와 같다).
@@ -88,7 +120,7 @@ export default function BookScreen() {
     if (!book || remove.isPending) return;
     Alert.alert(
       '이 책을 지울까요?',
-      `「${book.title}」에서 담은 문장, 이 책에서만 만난 표현, 읽은 쪽수 기록이 함께 사라져요.`,
+      `「${book.title}」에서 담은 문장, 이 책에서만 만난 표현, 읽은 쪽수가 함께 사라져요. 읽은 날은 남아요.`,
       [
         { text: '그대로 둘게요', style: 'cancel' },
         {
@@ -124,27 +156,30 @@ export default function BookScreen() {
         trailing={
           book ? (
             <View style={styles.actions}>
-              <Tap
-                hitSlop={8}
-                onPress={togglePin}
-                disabled={pinned}
-                accessibilityRole="button"
-                accessibilityState={{ selected: pinned, disabled: pinned }}
-                accessibilityLabel={
-                  pinned ? '홈 맨 위에 고정된 책' : '홈에 고정하기'
-                }
-              >
-                <StarIcon
-                  size={22}
-                  filled={pinned}
-                  color={pinned ? color.primary : color.text.primary}
-                />
-              </Tap>
+              {/* 홈에는 읽는 중인 책만 선다 — 나머지 책은 고정해도 갈 자리가 없다 */}
+              {book.status === 'reading' ? (
+                <Tap
+                  hitSlop={8}
+                  onPress={togglePin}
+                  disabled={pinned}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: pinned, disabled: pinned }}
+                  accessibilityLabel={
+                    pinned ? '홈 맨 위에 고정된 책' : '홈에 고정하기'
+                  }
+                >
+                  <StarIcon
+                    size={22}
+                    filled={pinned}
+                    color={pinned ? color.primary : color.text.primary}
+                  />
+                </Tap>
+              ) : null}
               <Tap
                 hitSlop={8}
                 onPress={() => setMenuOpen(true)}
                 accessibilityRole="button"
-                accessibilityLabel="이 책 더 보기 — 수정, 삭제"
+                accessibilityLabel="이 책 더 보기"
               >
                 <MoreIcon size={22} color={color.text.primary} />
               </Tap>
@@ -184,11 +219,15 @@ export default function BookScreen() {
                   : { id: sentenceId },
               })
             }
-            onPressProgress={() =>
-              router.push({
-                pathname: '/progress',
-                params: { bookId: book.id },
-              })
+            /* 다 읽은 책의 쪽은 옮길 일이 없다 — 다시 읽기는 ⋮에 있다 */
+            onPressProgress={
+              book.status === 'finished'
+                ? undefined
+                : () =>
+                    router.push({
+                      pathname: '/progress',
+                      params: { bookId: book.id },
+                    })
             }
           />
         ) : (
@@ -215,10 +254,44 @@ export default function BookScreen() {
 
       {/* ⋮ — 책 추가와 같은 시트. 자주 쓰지 않는 일이라 머리에 아이콘 하나로 접어 둔다. */}
       <OptionSheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
+        {book?.status === 'finished' ? (
+          <>
+            <DisclosureRow
+              icon="bookmark"
+              title="처음부터 다시 읽기"
+              onPress={() => afterSheet(confirmReread)}
+            />
+            <DisclosureRow
+              icon="clock"
+              title="다 읽음 취소하기"
+              onPress={() => afterSheet(() => changeStatus('resume'))}
+            />
+          </>
+        ) : (
+          <>
+            <DisclosureRow
+              icon="check"
+              title="다 읽었어요"
+              onPress={() => afterSheet(() => changeStatus('finish'))}
+            />
+            {book?.status === 'stopped' ? (
+              <DisclosureRow
+                icon="bookmark"
+                title="이어 읽기"
+                onPress={() => afterSheet(() => changeStatus('resume'))}
+              />
+            ) : (
+              <DisclosureRow
+                icon="close"
+                title="그만 읽기"
+                onPress={() => afterSheet(() => changeStatus('stop'))}
+              />
+            )}
+          </>
+        )}
         <DisclosureRow
           icon="write"
           title="책 수정하기"
-          body="제목·쪽수·장르가 책과 다르면 여기서 맞춰요."
           onPress={() =>
             afterSheet(() =>
               router.push({ pathname: '/book-edit', params: { id } }),
@@ -228,13 +301,19 @@ export default function BookScreen() {
         <DisclosureRow
           icon={<TrashIcon size={19} color={color.text.primary} />}
           title="책 삭제하기"
-          body="담은 문장과 읽은 기록도 함께 지워져요. 한 번 더 물어봐요."
           onPress={() => afterSheet(confirmDelete)}
         />
       </OptionSheet>
     </View>
   );
 }
+
+const STATUS_DONE: Record<BookStatusAction, string> = {
+  finish: '다 읽은 책으로 옮겼어요',
+  stop: '그만 읽은 책으로 옮겼어요',
+  resume: '읽는 중으로 바꿨어요',
+  reread: '처음부터 다시 읽어요',
+};
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },

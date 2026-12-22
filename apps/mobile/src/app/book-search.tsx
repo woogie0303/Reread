@@ -129,6 +129,7 @@ export default function BookSearchScreen() {
                 pages: item.pages ?? 0,
                 cover: item.cover,
                 spine: spineFor(item.title),
+                status: 'reading',
               }}
               width={44}
               height={64}

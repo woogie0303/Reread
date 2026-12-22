@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
-import type { ApiBook, Genre } from '@/shared/api/types';
+import type { ApiBook, BookStatus, Genre } from '@/shared/api/types';
 import type { Book } from '../model/types';
 import { booksKey } from './keys';
 
@@ -21,9 +21,15 @@ export function toBook(raw: ApiBook): Book {
     cover: raw.cover,
     genre: raw.genre,
     pinned: raw.pinned,
+    status: statusOf(raw),
+    endedAt: raw.finishedAt ?? raw.stoppedAt,
     spine: [from, to] as const,
     primer: undefined,
   };
+}
+
+function statusOf(raw: ApiBook): BookStatus {
+  return raw.status ?? (raw.finishedAt ? 'finished' : 'reading');
 }
 
 const DEFAULT_SPINE = ['#8E9AAF', '#5C6784'] as const;
@@ -52,7 +58,10 @@ export function useGetReadingBooks() {
   return useQuery({
     queryKey: [...booksKey, 'reading'],
     queryFn: async () => {
-      const books = await api<ApiBook[]>('/books?finished=false');
+      /** `finished=false`에는 그만 읽은 책도 들어온다 — 읽는 중인 책만 남긴다 */
+      const books = (await api<ApiBook[]>('/books?finished=false')).filter(
+        (book) => statusOf(book) === 'reading',
+      );
       const hero =
         books.find((book) => book.pinned) ??
         [...books].sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];

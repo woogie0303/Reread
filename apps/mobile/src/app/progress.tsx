@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -9,15 +10,27 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useGetBook, useCurrentBook } from '@/entities/book/api/book.api';
-import { usePatchProgress } from '@/entities/reading/api/reading.api';
+import {
+  useCurrentBook,
+  useGetBook,
+  usePostBookStatus,
+} from '@/entities/book/api/book.api';
+import {
+  useDeleteReadingDay,
+  useGetReadingWeek,
+  usePatchProgress,
+  usePostReadingDay,
+} from '@/entities/reading/api/reading.api';
 import { color, gutter, type } from '@/shared/config';
+import { dayKey } from '@/shared/lib/date';
+import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import {
   ActionButton,
   AppText,
   ProgressBar,
   Quote,
   ScreenHeader,
+  showToast,
 } from '@/shared/ui';
 
 /**
@@ -25,6 +38,9 @@ import {
  *
  * 이 화면이 이번 주 막대를 채운다. 읽은 양을 따로 적게 하지 않고 진도만
  * 옮기게 하는 이유는, 읽고 나서 한 번 더 적게 만들면 아무도 적지 않기 때문이다.
+ *
+ * 쪽을 모르거나 적기 싫은 날에는 '오늘 조금 읽었어요'만 누른다 — 쪽수 없이도 읽은
+ * 날이 남는다.
  */
 export default function ProgressScreen() {
   const insets = useSafeAreaInsets();
@@ -32,7 +48,13 @@ export default function ProgressScreen() {
   const { bookId } = useLocalSearchParams<{ bookId?: string }>();
   const { data: book } = useGetBook(bookId);
   const { data: reading } = useCurrentBook();
+  const { data: week } = useGetReadingWeek();
   const update = usePatchProgress(bookId ?? '');
+  const status = usePostBookStatus(bookId ?? '');
+  const mark = usePostReadingDay();
+  const unmark = useDeleteReadingDay();
+  /** 셋 중 하나만 보낸다. 성공하면 화면을 떠나므로 실패했을 때만 푼다. */
+  const lock = useSubmitLock();
   /**
    * 지난번에 적은 쪽이 먼저 들어가 있다 — 대개 거기서 조금 더 읽었으니 끝자리만
    * 고치면 된다. 손대기 전까지는 책이 불러와지는 대로 그 값을 따른다.
@@ -46,15 +68,78 @@ export default function ProgressScreen() {
 
   const typed = Number(page);
   const total = book?.pages ?? 0;
+  /** 지난번과 같은 쪽은 저장해도 남는 것이 없다 — 그날은 '오늘 조금 읽었어요'로 남긴다 */
   const valid =
-    Number.isFinite(typed) && typed > 0 && (total === 0 || typed <= total);
+    Number.isInteger(typed) &&
+    typed > 0 &&
+    typed !== last &&
+    (total === 0 || typed <= total);
   /** 적긴 적었는데 이 책에 없는 쪽수 — 빈칸과 달리 이건 이유를 말해줘야 한다 */
   const tooFar = total > 0 && Number.isFinite(typed) && typed > total;
 
+  const today = week?.bars.find((day) => day.day === dayKey());
+  /** 버튼으로만 남긴 날이면 무를 수 있다. 쪽수나 문장으로 이미 남은 날에는 물을 것이 없다. */
+  const undoable =
+    Boolean(today?.read) &&
+    Boolean(today?.sources.every((source) => source === 'button'));
+  const busy = update.isPending || mark.isPending || unmark.isPending;
+
+  const fail = (title: string, error: unknown) => {
+    lock.release();
+    Alert.alert(title, error instanceof Error ? error.message : '');
+  };
+
+  /** 마지막 쪽을 적었다고 다 읽음으로 바꾸지 않는다 — 부록이 남았을 수도 있다 */
+  const askFinished = () =>
+    Alert.alert('다 읽었나요?', undefined, [
+      { text: '아직이에요', style: 'cancel', onPress: () => router.back() },
+      {
+        text: '다 읽었어요',
+        onPress: async () => {
+          try {
+            await status.mutateAsync('finish');
+            showToast('다 읽은 책으로 옮겼어요');
+          } catch (error) {
+            Alert.alert(
+              '바꾸지 못했어요',
+              error instanceof Error ? error.message : '',
+            );
+          }
+          router.back();
+        },
+      },
+    ]);
+
   const save = async () => {
-    if (!valid || !bookId) return;
-    await update.mutateAsync(typed);
-    router.back();
+    if (!valid || !bookId || !lock.take()) return;
+    try {
+      await update.mutateAsync(typed);
+    } catch (error) {
+      /** 적은 쪽은 칸에 그대로 남아 있어서 다시 누르면 된다 */
+      fail('저장하지 못했어요', error);
+      return;
+    }
+    if (total > 0 && typed === total && book?.status !== 'finished') {
+      askFinished();
+    } else {
+      router.back();
+    }
+  };
+
+  const toggleToday = async () => {
+    if (!bookId || !lock.take()) return;
+    try {
+      if (undoable) {
+        await unmark.mutateAsync(dayKey());
+        showToast('오늘 기록을 취소했어요');
+      } else {
+        await mark.mutateAsync({ day: dayKey(), bookId });
+        showToast('오늘을 읽은 날로 남겼어요');
+      }
+      router.back();
+    } catch (error) {
+      fail(undoable ? '취소하지 못했어요' : '저장하지 못했어요', error);
+    }
   };
 
   return (
@@ -106,10 +191,19 @@ export default function ProgressScreen() {
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <ActionButton
           label="여기까지 읽었어요"
-          disabled={!valid}
+          disabled={!valid || busy}
           loading={update.isPending}
           onPress={save}
         />
+        {!today?.read || undoable ? (
+          <ActionButton
+            label={undoable ? '오늘 읽은 날 취소하기' : '오늘 조금 읽었어요'}
+            variant="subtle"
+            disabled={busy}
+            loading={mark.isPending || unmark.isPending}
+            onPress={toggleToday}
+          />
+        ) : null}
       </View>
     </KeyboardAvoidingView>
   );
@@ -136,5 +230,5 @@ const styles = StyleSheet.create({
   unit: { ...type.body1, color: color.text.meta },
   hint: { ...type.label2, color: color.text.secondary, lineHeight: 21 },
   hintWarn: { color: color.status.cautionary },
-  footer: { paddingHorizontal: gutter, paddingTop: 12 },
+  footer: { paddingHorizontal: gutter, paddingTop: 12, gap: 8 },
 });

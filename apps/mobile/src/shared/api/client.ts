@@ -67,6 +67,18 @@ type Options = {
   timeoutMs?: number;
 };
 
+/**
+ * 읽은 날은 독자가 있는 곳의 날짜로 센다 — 서버는 이 값 없이는 '오늘'이 며칠인지 모른다.
+ * 여행 중에 바뀔 수 있어서 한 번 읽어 두지 않고 요청마다 묻는다.
+ */
+function timeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
 let refreshing: Promise<string | null> | null = null;
 
 /**
@@ -110,6 +122,8 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     if (options.body !== undefined)
       headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
+    const zone = timeZone();
+    if (zone) headers['X-Time-Zone'] = zone;
 
     const controller = new AbortController();
     const timer = options.timeoutMs

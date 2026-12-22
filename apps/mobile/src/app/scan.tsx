@@ -100,7 +100,9 @@ export default function ScanScreen() {
   const { data: chosen } = useGetBook(params.bookId);
   const book = chosen ?? current?.book;
   const left = quota?.remaining ?? 0;
-  const moveProgress = usePatchProgress(book?.id ?? '');
+  const moveProgress = usePatchProgress(book?.id ?? '', {
+    onError: () => showToast('읽은 쪽을 저장하지 못했어요'),
+  });
 
   const lastPage =
     (current?.book.id === book?.id

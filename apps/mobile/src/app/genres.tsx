@@ -18,7 +18,7 @@ import { ReadingCalendar } from '@/widgets/reading-calendar/ui/reading-calendar'
  *
  * 이번 주 그래프는 '요즘 읽고 있나' 하나만 말한다. 여기서는 그걸 둘로 푼다 —
  * 무엇을 즐겨 읽는지(장르), 언제 읽는지(읽은 날 달력). 위의 숫자 둘(총 쪽수·
- * 연속 일수)은 그 둘을 보기 전에 먼저 와닿아야 하는 요약이다.
+ * 이번 주에 읽은 날)은 그 둘을 보기 전에 먼저 와닿아야 하는 요약이다.
  *
  * 장르는 전 기록을 본다 — 취향은 오래 쌓여야 보인다. 달력은 한 달씩, 독자가
  * 이전·다음으로 옮겨 본다 — 가입한 달부터 이번 달까지.
@@ -35,8 +35,10 @@ export default function ReadingReportScreen() {
 
   const genres = useGetGenreStats();
   const calendar = useGetReadingMonth(year, month);
-  const { data: range } = useGetReadingRange();
-  const { data: week } = useGetReadingWeek();
+  const rangeQuery = useGetReadingRange();
+  const range = rangeQuery.data;
+  const weekQuery = useGetReadingWeek();
+  const week = weekQuery.data;
 
   const shares = genres.data ?? [];
   const allPages = shares.reduce((sum, share) => sum + share.pages, 0);
@@ -50,6 +52,17 @@ export default function ReadingReportScreen() {
   const canNext = range
     ? here < range.last.year * 12 + range.last.month
     : false;
+
+  /**
+   * 쪽수가 없어도 읽은 날은 있을 수 있다. 넘겨볼 지난달이 있으면 거기 기록이 있을지
+   * 모르니 달력을 세운다 — 빈 화면은 이번 달뿐이고 그 달도 비었을 때만이다.
+   */
+  const empty =
+    !allPages &&
+    !canPrev &&
+    !canNext &&
+    !week?.days &&
+    !calendar.data?.some((day) => day.read);
 
   const prevMonth = () => {
     if (month === 1) {
@@ -81,12 +94,12 @@ export default function ReadingReportScreen() {
         contentContainerStyle={styles.content}
         style={styles.scroll}
       >
-        {genres.isPending ? (
+        {genres.isPending || rangeQuery.isPending || weekQuery.isPending ? (
           <ActivityIndicator
             style={styles.spinner}
             color={color.text.assistive}
           />
-        ) : !allPages ? (
+        ) : empty ? (
           <EmptyState
             mark="no-history"
             title="아직 읽은 기록이 없어요"
@@ -95,26 +108,34 @@ export default function ReadingReportScreen() {
         ) : (
           <>
             <View style={styles.stats}>
-              <Stat value={`${allPages}쪽`} label="총 읽은 쪽수" />
-              <View style={styles.statRule} />
-              <Stat value={`${week?.streak ?? 0}일`} label="연속으로 읽음" />
+              {allPages ? (
+                <>
+                  <Stat value={`${allPages}쪽`} label="총 읽은 쪽수" />
+                  <View style={styles.statRule} />
+                </>
+              ) : null}
+              <Stat value={`${week?.days ?? 0}일`} label="이번 주에 읽은 날" />
             </View>
 
             <View style={styles.divider} />
 
-            <View style={styles.section}>
-              <AppText style={styles.sectionTitle}>주로 읽은 장르</AppText>
-              {top ? (
-                <GenreCloud shares={shares} />
-              ) : (
-                <AppText style={styles.quiet}>
-                  장르를 정한 책이 아직 없어요. 책을 등록할 때 장르를 고르면
-                  여기 모여요.
-                </AppText>
-              )}
-            </View>
+            {allPages ? (
+              <>
+                <View style={styles.section}>
+                  <AppText style={styles.sectionTitle}>주로 읽은 장르</AppText>
+                  {top ? (
+                    <GenreCloud shares={shares} />
+                  ) : (
+                    <AppText style={styles.quiet}>
+                      장르를 정한 책이 아직 없어요. 책을 등록할 때 장르를 고르면
+                      여기 모여요.
+                    </AppText>
+                  )}
+                </View>
 
-            <View style={styles.divider} />
+                <View style={styles.divider} />
+              </>
+            ) : null}
 
             <ReadingCalendar
               year={year}

@@ -67,7 +67,28 @@ export type ApiBook = {
   startedAt?: string;
   lastReadAt?: string;
   finishedAt?: string;
+  /** 옛 서버는 보내지 않는다 — `statusOf`가 `finishedAt`으로 짐작한다 */
+  status?: BookStatus;
+  stoppedAt?: string;
 };
+
+/** 읽는 중 · 다 읽음 · 그만 읽기 */
+export type BookStatus = 'reading' | 'finished' | 'stopped';
+
+/**
+ * 하루의 읽기 기록. **쪽수가 0이어도 읽은 날일 수 있다** — 버튼을 눌렀거나 문장을 담은 날.
+ * `read`가 거짓이면 '안 읽은 날'이 아니라 기록이 없는 날이다.
+ */
+export type ApiReadingDay = {
+  /** 독자의 시간대로 센 날짜, 'YYYY-MM-DD' */
+  day?: string;
+  date: string;
+  pages: number;
+  read?: boolean;
+  sources?: ReadingSource[];
+};
+
+export type ReadingSource = 'pages' | 'button' | 'sentence' | 'backfill';
 
 export type ApiSentence = {
   _id: string;

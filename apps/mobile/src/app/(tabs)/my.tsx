@@ -4,11 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useGetAskQuota } from '@/entities/ask/api/ask.api';
 import { usagePercent } from '@/entities/ask/lib/quota';
+import { useGetBooks } from '@/entities/book/api/book.api';
 import { useGetItems } from '@/entities/lexical-item/api/item.api';
-import {
-  useDeleteAccount,
-  useGetReader,
-} from '@/entities/reader/api/reader.api';
+import { useDeleteAccount } from '@/entities/reader/api/reader.api';
 import { useGetReadingWeek } from '@/entities/reading/api/reading.api';
 import { PRIVACY_POLICY_URL, color, gutter, type } from '@/shared/config';
 import { useSession } from '@/shared/session/session';
@@ -41,10 +39,11 @@ export default function MyScreen() {
   /** 로그인 없이 쓰는 중 — 로그아웃하면 기록에 다시 닿을 길이 없어서 그 대신 로그인을 권한다 */
   const anonymous = Boolean(session?.anonymous);
   const deleteAccount = useDeleteAccount();
-  const { data: reader } = useGetReader();
+  const { data: books = [] } = useGetBooks();
   const { data: items = [] } = useGetItems();
   const { data: quota } = useGetAskQuota();
   const { data: week } = useGetReadingWeek();
+  const finished = books.filter((book) => book.status === 'finished').length;
   const again = items.filter((i) => i.met > 1).length;
   const left = quota?.remaining ?? 0;
   const ratio = quota?.ratio ?? 0;
@@ -143,8 +142,14 @@ export default function MyScreen() {
           <Row label="담아둔 표현" value={`${items.length}개`} />
           <Row label="다시 만난 표현" value={`${again}개`} />
           <Row label="이번 주에 읽은 날" value={`${week?.days ?? 0}일`} />
-          <Row label="다 읽은 책" value={`${reader?.booksFinished ?? 0}권`} />
         </AltPanel>
+
+        {/* 읽는 중이 아닌 책은 홈에 서지 않는다 — 다시 찾아갈 길이 여기다 */}
+        <DisclosureRow
+          eyebrow="다 읽은 책"
+          title={`${finished}권`}
+          onPress={() => router.push('/bookshelf')}
+        />
 
         <ReminderSettings />
 

@@ -1,6 +1,6 @@
-import { GENRES, type Genre } from '@/shared/api/types';
+import { GENRES, type BookStatus, type Genre } from '@/shared/api/types';
 
-export { GENRES, type Genre };
+export { GENRES, type BookStatus, type Genre };
 
 export type Book = {
   id: string;
@@ -25,6 +25,9 @@ export type Book = {
    */
   cover?: string;
   genre?: Genre;
+  status: BookStatus;
+  /** 다 읽었거나 그만 읽은 때 — 책장에서 최근 것부터 세우는 데 쓴다 */
+  endedAt?: string;
   /** 홈 맨 위에 고정했는지 — 고정한 책이 가장 최근에 읽은 책보다 앞에 선다 */
   pinned?: boolean;
   /** 읽기 전에 알아두면 좋은 것 — 이 책의 문장이 어떤 결인지 */

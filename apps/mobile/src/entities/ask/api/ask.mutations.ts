@@ -23,6 +23,8 @@ export function usePostAsk() {
       client.invalidateQueries({ queryKey: ['sentences'] });
       client.invalidateQueries({ queryKey: ['items'] });
       client.invalidateQueries({ queryKey: quotaKey });
+      /** 문장을 담은 날도 읽은 날이다 */
+      client.invalidateQueries({ queryKey: ['reading'] });
     },
   });
 }
