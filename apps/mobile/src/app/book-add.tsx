@@ -1,7 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -13,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCreateBook } from '@/entities/book/api/book.api';
 import type { Genre } from '@/shared/api/types';
 import { color, gutter } from '@/shared/config';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import { ActionButton, ScreenHeader } from '@/shared/ui';
 import { BookAdd, type BookDraft } from '@/widgets/book-add/ui/book-add';
@@ -83,10 +83,7 @@ export default function BookAddScreen() {
       router.replace({ pathname: '/book/[id]', params: { id: book._id } });
     } catch (error) {
       lock.release();
-      Alert.alert(
-        '책을 들이지 못했어요',
-        error instanceof Error ? error.message : '',
-      );
+      alertFailure('책을 들이지 못했어요', error);
     }
   };
 

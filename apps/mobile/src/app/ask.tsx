@@ -25,6 +25,8 @@ import {
   useGetSentence,
 } from '@/entities/sentence/api/sentence.api';
 import { color, gutter, type } from '@/shared/config';
+import { Unauthenticated } from '@/shared/api/client';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import { limitMessage, surfaceOf, tokenize } from '@/shared/ocr/selection';
 import { usePicks } from '@/shared/ocr/use-picks';
 import {
@@ -187,7 +189,8 @@ export default function AskScreen() {
       }
     } catch (error) {
       const failure = explainAskError(error);
-      Alert.alert(failure.title, failure.message);
+      if (!(error instanceof Unauthenticated))
+        Alert.alert(failure.title, failure.message);
       /** 늦은 것일 뿐 문장은 담겨 있다 — 기다리는 문장으로 보낸다 */
       if (failure.saved) router.replace('/pending');
     }
@@ -215,7 +218,7 @@ export default function AskScreen() {
         offerSignIn(() => router.push('/sign-in'));
         return;
       }
-      Alert.alert('담지 못했어요', error instanceof Error ? error.message : '');
+      alertFailure('담지 못했어요', error);
     }
   };
 

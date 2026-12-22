@@ -2,7 +2,7 @@
   "expo": {
     "name": "Reread",
     "slug": "reread",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icons/icon.png",
     "scheme": "reread",
@@ -11,7 +11,9 @@
       "bundleIdentifier": "com.dongwookkang.reread",
       "supportsTablet": false,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDevelopmentRegion": "ko",
+        "CFBundleLocalizations": ["ko"]
       }
     },
     "web": {
@@ -30,14 +32,16 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "읽던 쪽을 찍어 문장을 옮겨 적으려면 카메라가 필요해요."
+          "cameraPermission": "읽던 쪽을 찍어 문장을 옮겨 적으려면 카메라가 필요해요.",
+          "microphonePermission": false
         }
       ],
       [
         "expo-image-picker",
         {
           "photosPermission": "미리 찍어 둔 책 쪽 사진에서 문장을 고르려면 사진 접근이 필요해요.",
-          "cameraPermission": "읽던 쪽을 찍어 문장을 옮겨 적으려면 카메라가 필요해요."
+          "cameraPermission": "읽던 쪽을 찍어 문장을 옮겨 적으려면 카메라가 필요해요.",
+          "microphonePermission": false
         }
       ],
       [

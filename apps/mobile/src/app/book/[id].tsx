@@ -17,8 +17,9 @@ import {
   useUpdateBook,
   type BookStatusAction,
 } from '@/entities/book/api/book.api';
-import { isUnreachable } from '@/shared/api/client';
+import { isUnreachable, Unauthenticated } from '@/shared/api/client';
 import { color, gutter, type } from '@/shared/config';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import {
   AppText,
@@ -70,11 +71,7 @@ export default function BookScreen() {
     update.mutate(
       { pinned: true },
       {
-        onError: (error) =>
-          Alert.alert(
-            '바꾸지 못했어요',
-            error instanceof Error ? error.message : '',
-          ),
+        onError: (error) => alertFailure('바꾸지 못했어요', error),
       },
     );
   };
@@ -94,10 +91,7 @@ export default function BookScreen() {
       await status.mutateAsync(action);
       showToast(STATUS_DONE[action]);
     } catch (error) {
-      Alert.alert(
-        '바꾸지 못했어요',
-        error instanceof Error ? error.message : '',
-      );
+      alertFailure('바꾸지 못했어요', error);
     } finally {
       lock.release();
     }
@@ -133,10 +127,7 @@ export default function BookScreen() {
               await remove.mutateAsync(book.id);
               router.back();
             } catch (error) {
-              Alert.alert(
-                '지우지 못했어요',
-                error instanceof Error ? error.message : '',
-              );
+              alertFailure('지우지 못했어요', error);
             }
           },
         },
@@ -194,7 +185,8 @@ export default function BookScreen() {
         contentContainerStyle={styles.content}
         style={styles.scroll}
       >
-        {isPending ? (
+        {/* 토큰이 죽은 것은 책이 없는 것이 아니다 — 세션이 다시 들어가는 동안 기다린다 */}
+        {isPending || (!book && error instanceof Unauthenticated) ? (
           <ActivityIndicator
             style={styles.spinner}
             color={color.text.assistive}
