@@ -189,6 +189,24 @@ up early is itself a lost response.
 Add fields; do not change what an existing field means while a released app reads it
 (`daysRead` and `streak` still count only days with pages; `readDays` is the new count).
 
+## Turning features off
+
+`GET /api/features` returns one boolean per feature, read from an environment variable:
+
+| Field          | Variable                | Feature                                |
+| -------------- | ----------------------- | -------------------------------------- |
+| `bookmarkHome` | `FEATURE_BOOKMARK_HOME` | The bookmark at the top of Home        |
+| `reminders`    | `FEATURE_REMINDERS`     | Reminders of where the reader left off |
+| `growth`       | `FEATURE_GROWTH`        | Knots and objects earned by reading    |
+
+Only the exact value `true` turns a feature on, so a missing or mistyped value leaves it off.
+The values are the same for every reader, need no token and store nothing. Changing one takes effect
+when the server restarts with the new value, then when the app next asks.
+
+- An app treats a missing endpoint, a missing key or an unknown value as off.
+- A flag hides a feature; the server keeps accepting and storing records while it is off.
+- Reminders already scheduled on a device stay until the app is opened again.
+
 ## Validation messages
 
 All DTO validation messages must be in the **user-facing language** of the app.
