@@ -189,6 +189,43 @@ up early is itself a lost response.
 Add fields; do not change what an existing field means while a released app reads it
 (`daysRead` and `streak` still count only days with pages; `readDays` is the new count).
 
+## Turning features off
+
+`GET /api/features` returns one boolean per feature, read from an environment variable. There is one
+today: `garden` from `FEATURE_GARDEN` (the garden on Home and in the reading record).
+
+Only the exact value `true` turns a feature on, so a missing or mistyped value leaves it off without
+stopping the server. The server logs `마당: 켜짐` or `마당: 꺼짐` when it starts; check it after deploying. The
+values are the same for every reader, need no token and store nothing. Changing one takes effect when
+the server restarts with the new value, then when the app next asks. An app treats a missing
+endpoint, a missing key or any other value as off. The flag hides a screen; the server keeps
+answering and storing the same records while it is off.
+
+## Cover art
+
+A book without a real cover is drawn by the app from one number, `coverArt` (0–1727), kept on the
+book. The number packs the scene, colour and small variations (`apps/backend/src/books/cover-art.ts`).
+
+- **The server picks it, once.** Released apps do not send it, and a server that does not know the
+  field rejects it. Editing the book or moving it to another account never changes it.
+- **The meaning of a number is fixed.** Reordering, adding or removing a scene or colour would redraw
+  every existing book.
+- `0` is a valid number. Only a missing field or `null` means "none".
+- Books are saved first and numbered after, by looking at the reader's whole shelf in the order the
+  books were added and writing only where there is no number. The same shelf always gives the same
+  answer and the first write wins, so requests that overlap need no lock. Two books added at the same
+  moment may, very rarely, get the same picture; that is accepted.
+- Books from before this rule are numbered when their reader next lists books. There is no migration.
+- Numbering never fails a request: the book is saved and listed without a number, and the next list
+  fills it in. Other responses may carry a book that has no number yet.
+
+## Reading days by period
+
+`week`, `days` (a month), `year` and `recent` all build a day with the same code
+(`ReadingService.views`), so they cannot disagree about whether a day was read. `year` and `recent`
+leave out unread days. `recent` is the last 30 days read, however long ago — never cut it by month or
+year, or a reader returning after a break sees an empty garden.
+
 ## Validation messages
 
 All DTO validation messages must be in the **user-facing language** of the app.

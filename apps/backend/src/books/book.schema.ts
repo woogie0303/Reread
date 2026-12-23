@@ -141,6 +141,13 @@ export class Book {
   @Prop()
   cover?: string;
 
+  /**
+   * 그림 표지의 번호(`cover-art.ts`). 서버가 한 번 고르고 다시 바꾸지 않는다 — 제목을 고치거나
+   * 계정으로 옮겨도 표지는 그대로다. 이 값이 생기기 전의 책은 목록을 처음 줄 때 채운다.
+   */
+  @Prop({ min: 0 })
+  coverArt?: number;
+
   @Prop({ type: String, enum: GENRES })
   genre?: Genre;
 

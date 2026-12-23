@@ -161,12 +161,13 @@ ANON_SENTENCE_LIMIT=5              로그인 없이 쓰는 독자가 질문 없�
 ASK_TYPICAL_COST_USD=0.0002        아직 몇 번 안 물은 독자의 '약 N번' 어림에 쓰는 질문 1번 비용
 ASK_AD_BONUS_USD=0.0004            광고 한 번이 주는 사용량 — 약 2번
 ASK_AD_DAILY_LIMIT=3               하루에 받을 수 있는 광고 횟수
+FEATURE_GARDEN=                    홈과 읽기 기록의 마당. 정확히 `true`일 때만 켜진다
 ```
 
 ## 길
 
-로그인하는 길과 익명 독자 만들기를 뺀 나머지는 전부 `Authorization: Bearer <액세스 토큰>`이
-필요하다. 로그인하는 길은 토큰이 있으면 받는다 — 익명 독자의 것이면 그 기록을 옮긴다.
+로그인하는 길과 익명 독자 만들기, `GET /features`를 뺀 나머지는 전부
+`Authorization: Bearer <액세스 토큰>`이 필요하다. 로그인하는 길은 토큰이 있으면 받는다 — 익명 독자의 것이면 그 기록을 옮긴다.
 
 로그인은 둘로 갈린다. Apple은 `/auth/apple`이 옛 방식 그대로 identityToken을
 대조해 토큰 두 장을 바로 준다. 카카오·네이버·구글은 브라우저 동의 화면을
@@ -185,14 +186,16 @@ POST   /api/auth/refresh          리프레시 회전 (앞의 토큰은 새 토�
 POST   /api/auth/logout           그 리프레시와 아직 살아 있는 앞의 토큰을 폐기
 GET    /api/auth/me               지금 로그인한 독자
 
+GET    /api/features              앱을 새로 내지 않고 켜고 끄는 기능 { garden }. 토큰 없이 받는다
+
 GET    /api/readers/me            프로필. booksFinished는 책장의 다 읽은 책 수다(저장된 숫자가 더 크면 그 숫자)
 PATCH  /api/readers/me            닉네임. booksFinished도 받지만 책장에서 센 수보다 작으면 보이지 않는다
 DELETE /api/readers/me            계정 삭제 — 책·문장·표현·질문·읽은 기록·토큰 전부. 204, 몇 번 불러도 같다
 
 GET    /api/books/search ?q=       책 검색 — 한글은 카카오, 그 밖은 Open Library. :id보다 먼저 선언
                                   검색 결과에는 genre가 없다 — 등록 화면에서 독자가 고른다
-GET    /api/books ?finished= &status=  내 책장. status는 reading | finished | stopped
-POST   /api/books                 genre는 `book.schema.ts`의 GENRES 중 하나만(없어도 된다)
+GET    /api/books ?finished= &status=  내 책장. status는 reading | finished | stopped. 그림 표지 번호(coverArt)가 없는 책은 이때 채운다
+POST   /api/books                 genre는 `book.schema.ts`의 GENRES 중 하나만(없어도 된다). coverArt(0~1727)는 서버가 한 번 고르고 바꾸지 않는다 — 보내면 400
 GET    /api/books/:id
 PATCH  /api/books/:id             진도 · 다 읽은 날 · genre · pinned(홈에 고정, 한 권뿐)
 POST   /api/books/:id/finish      다 읽음 — 진도는 옮기지 않는다. 아래 셋도 본문이 없고 두 번 불러도 같다
@@ -224,6 +227,8 @@ GET    /api/reading/week          이레치 하루하루 · readDays(읽은 날 
                                   daysRead와 streak은 1.0.2 앱이 쓰는 값이라 쪽수가 있는 날만 센다
 GET    /api/reading/range         달력이 오갈 수 있는 달 — 가입한 달(기록이 더 앞서면 그 달)부터 이번 달(또는 마지막 기록의 달)까지
 GET    /api/reading/days ?year= &month=  그 달 1일부터 마지막 날까지 { day, date, pages, read, sources }
+GET    /api/reading/year ?year=   그 해의 읽은 날만, 날짜순. 한 칸의 모양은 days와 같다
+GET    /api/reading/recent        언제였든 가장 최근에 읽은 서른 날, 날짜순
 POST   /api/reading/days          { day, bookId? } 쪽수 없이 읽은 날로 표시 — 오늘이거나 지난 이레. 하루에 하나
 DELETE /api/reading/days/:day     직접 누른 표시만 뗀다 — 쪽수나 문장으로 생긴 표시는 남는다
 GET    /api/reading/genres        지금까지 읽은 쪽수를 책의 genre로 묶어서 — 장르 없는 책은 '장르 없음'
