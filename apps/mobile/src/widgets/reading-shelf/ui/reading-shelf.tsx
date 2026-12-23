@@ -87,5 +87,5 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: color.border.default,
   },
-  addLabel: { ...type.caption2, color: color.text.assistive },
+  addLabel: { ...type.caption2, color: color.text.meta },
 });

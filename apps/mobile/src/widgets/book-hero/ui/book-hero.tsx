@@ -1,9 +1,10 @@
-import { StyleSheet, View } from 'react-native';
+import type { Ref } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { Book } from '@/entities/book/model/types';
 import { BookCover } from '@/entities/book/ui/book-cover';
 import type { ReadingProgress } from '@/entities/reading/model/types';
-import { color, shadow, type } from '@/shared/config';
+import { color, gutter, ledge, type } from '@/shared/config';
 import {
   AppText,
   CameraIcon,
@@ -12,8 +13,8 @@ import {
   ProgressBar,
   Quote,
   Tap,
-  emphasis,
 } from '@/shared/ui';
+import { heroSize, TITLE_SCALE } from '../lib/hero-size';
 
 /**
  * 책 한 권을 크게 세우는 판. 홈의 '읽고 있는 책'과 책 화면의 머리가 이걸
@@ -34,6 +35,7 @@ export function BookHero({
   onPressProgress,
   onAsk,
   onCapture,
+  coverRef,
 }: {
   book: Book;
   progress?: ReadingProgress;
@@ -44,6 +46,8 @@ export function BookHero({
   onPressProgress?: () => void;
   onAsk?: () => void;
   onCapture?: () => void;
+  /** 책장에서 고른 책이 날아와 앉을 표지의 자리 */
+  coverRef?: Ref<View>;
 }) {
   /**
    * 쪽수를 모르는 책이 있다 — 손으로 들인 책은 쪽수가 선택이다. 그때
@@ -53,6 +57,12 @@ export function BookHero({
   const measured = Boolean(progress && progress.totalPages > 0);
   const ratio =
     progress && measured ? progress.currentPage / progress.totalPages : 0;
+  const window = useWindowDimensions();
+  const size = heroSize(
+    window.width - (inset || gutter) * 2,
+    window.fontScale,
+    book.title,
+  );
   const actionable = Boolean(onAsk || onCapture);
   /**
    * 진도 줄에 세울 것이 있는가. 쪽수도 읽은 쪽도 없고 누를 수도 없으면 줄째 그리지
@@ -73,8 +83,18 @@ export function BookHero({
             accessibilityRole={onPressBook ? 'button' : undefined}
             accessibilityLabel={`${book.pinned ? '홈에 고정한 책, ' : ''}${book.title}, ${book.author}`}
           >
-            <Quote style={styles.title}>{book.title}</Quote>
-            <AppText style={styles.author}>{book.author}</AppText>
+            <Quote
+              maxFontSizeMultiplier={TITLE_SCALE}
+              style={[
+                styles.title,
+                { fontSize: size.title, lineHeight: size.title * 1.3 },
+              ]}
+            >
+              {book.title}
+            </Quote>
+            <AppText maxFontSizeMultiplier={2} style={styles.author}>
+              {book.author}
+            </AppText>
           </Tap>
 
           {/*
@@ -84,7 +104,11 @@ export function BookHero({
             길은 그 곁의 아이콘으로 물러난다 — 둘은 같은 무게가 아니다.
           */}
           {actionable ? (
-            <BookActions onCapture={onCapture} onAsk={onAsk} />
+            <BookActions
+              onCapture={onCapture}
+              onAsk={onAsk}
+              maxScale={size.captureScale}
+            />
           ) : null}
         </View>
 
@@ -95,7 +119,9 @@ export function BookHero({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <BookCover book={book} width={130} height={200} radius={10} />
+          <View ref={coverRef} collapsable={false}>
+            <BookCover book={book} {...size.cover} radius={10} />
+          </View>
         </Tap>
       </View>
 
@@ -136,16 +162,16 @@ export function BookHero({
             </View>
           ) : progress && measured ? (
             <>
-              <ProgressBar value={ratio} height={8} />
-              {/*
-              값이 라벨보다 먼저 읽힌다 — 이 줄에서 알고 싶은 것은 '얼마나 읽었나'이고,
-              쪽수는 그 근거다. 한동안 둘이 같은 크기·같은 옅은 색으로 붙어 있었다.
-            */}
-              <AppText style={styles.progressLabel}>
-                <AppText style={emphasis()}>
+              <View style={styles.bar}>
+                <View style={styles.barFill}>
+                  <ProgressBar value={ratio} />
+                </View>
+                <AppText style={styles.percent}>
                   {`${Math.round(ratio * 100)}%`}
                 </AppText>
-                {`  p.${progress.currentPage} / ${progress.totalPages}`}
+              </View>
+              <AppText style={styles.progressLabel}>
+                {`p.${progress.currentPage} / ${progress.totalPages}`}
                 {progress.lastReadLabel ? ` · ${progress.lastReadLabel}` : ''}
               </AppText>
             </>
@@ -166,8 +192,10 @@ export function BookHero({
             <AppText style={styles.progressLabel}>{`${book.pages}p`}</AppText>
           ) : (
             <View style={styles.record}>
-              <Icon name="write" size={15} color={color.primary} />
-              <AppText style={styles.recordLabel}>읽은 쪽 기록하기</AppText>
+              <Icon name="write" size={15} color={color.primaryText} />
+              <AppText maxFontSizeMultiplier={1.6} style={styles.recordLabel}>
+                읽은 쪽 기록하기
+              </AppText>
             </View>
           )}
         </Tap>
@@ -188,10 +216,13 @@ export function BookActions({
   onCapture,
   onAsk,
   stretch = false,
+  maxScale = 1.6,
 }: {
   onCapture?: () => void;
   onAsk?: () => void;
   stretch?: boolean;
+  /** 찍기 버튼의 글자가 커지는 한계 */
+  maxScale?: number;
 }) {
   return (
     <View style={[styles.actions, stretch ? styles.actionsStretch : null]}>
@@ -202,7 +233,13 @@ export function BookActions({
         accessibilityLabel="읽던 쪽 찍기"
       >
         <CameraIcon size={18} color={color.text.onInk} />
-        <AppText style={styles.captureLabel}>읽던 쪽 찍기</AppText>
+        <AppText
+          numberOfLines={1}
+          maxFontSizeMultiplier={maxScale}
+          style={styles.captureLabel}
+        >
+          읽던 쪽 찍기
+        </AppText>
       </Tap>
       <Tap
         style={[styles.write, stretch ? styles.writeStretch : null]}
@@ -210,7 +247,7 @@ export function BookActions({
         accessibilityRole="button"
         accessibilityLabel="문장 적어서 묻기"
       >
-        <Icon name="write" size={17} color={color.primary} />
+        <Icon name="write" size={17} color={color.primaryText} />
       </Tap>
     </View>
   );
@@ -226,7 +263,7 @@ const styles = StyleSheet.create({
    */
   row: { flexDirection: 'row', gap: 16, alignItems: 'stretch' },
   left: { flex: 1, minWidth: 0, alignSelf: 'flex-end', gap: 16 },
-  /** 표지는 제 높이(200)만 쓴다 — stretch에 딸려 늘어나지 않게 못 박는다 */
+  /** 표지는 제 높이만 쓴다 — stretch에 딸려 늘어나지 않게 못 박는다 */
   coverTap: { alignSelf: 'flex-start' },
   titleBlock: { gap: 4 },
   pinned: {
@@ -235,10 +272,12 @@ const styles = StyleSheet.create({
     gap: 3,
     marginBottom: 2,
   },
-  pinnedLabel: { ...type.caption2, fontWeight: '700', color: color.primary },
+  pinnedLabel: {
+    ...type.caption2,
+    fontWeight: '700',
+    color: color.primaryText,
+  },
   title: {
-    fontSize: 24,
-    lineHeight: 31,
     fontWeight: '600',
     color: color.text.primary,
     letterSpacing: -0.3,
@@ -258,9 +297,9 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 44,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     backgroundColor: color.primary,
-    ...shadow.primary,
+    ...ledge(color.primaryStrong),
   },
   captureLabel: { ...type.label2, fontWeight: '700', color: color.text.onInk },
   /** 곁의 길 — 찍을 수 없을 때 손으로 적는다 */
@@ -269,15 +308,22 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 14,
-    backgroundColor: color.primaryTint,
+    borderRadius: 16,
+    backgroundColor: color.surface.card,
+    borderWidth: 1,
+    borderColor: color.primaryEdge,
+    ...ledge(color.primaryEdge),
   },
   actionsStretch: { alignSelf: 'stretch' },
   captureStretch: { flex: 1, justifyContent: 'center', height: 52 },
   writeStretch: { width: 52, height: 52 },
 
-  /** 막대 위아래로 손가락이 닿을 자리를 준다 — 8pt 막대만으로는 누르기 어렵다 */
+  /** 막대 위아래로 손가락이 닿을 자리를 준다 — 막대만으로는 누르기 어렵다 */
   progress: { gap: 8, paddingVertical: 4 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  barFill: { flex: 1 },
+  /** 알고 싶은 것은 '얼마나 읽었나'다 — 막대 곁에 굵게 */
+  percent: { ...type.label2, fontWeight: '700', color: color.read.text },
   progressLabel: { ...type.label2, color: color.text.meta },
   /** 막대도 배지도 없는 책의 기록 자리 — 누를 수 있다는 것이 보여야 한다 */
   record: {
@@ -285,10 +331,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 44,
+    minHeight: 44,
     borderRadius: 14,
     backgroundColor: color.primaryTint,
   },
-  recordLabel: { ...type.label2, fontWeight: '700', color: color.primary },
+  recordLabel: { ...type.label2, fontWeight: '700', color: color.primaryText },
   pageRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

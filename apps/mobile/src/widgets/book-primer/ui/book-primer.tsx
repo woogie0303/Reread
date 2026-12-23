@@ -37,7 +37,7 @@ export function BookPrimer({
         accessibilityLabel="읽기 전에 알아두면 좋은 것"
         accessibilityHint={open ? '접기' : '펼쳐서 읽기'}
       >
-        <Icon name="bulb" size={15} color={color.primary} />
+        <Icon name="bulb" size={15} color={color.primaryText} />
         <AppText style={styles.label}>읽기 전에</AppText>
         <AppText style={styles.toggle}>{open ? '접기' : '펼치기'}</AppText>
       </Tap>

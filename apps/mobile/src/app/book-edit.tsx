@@ -52,6 +52,7 @@ function EditForm({ book }: { book: Book }) {
     pages: book.pages ? String(book.pages) : '',
     currentPage: book.currentPage ? String(book.currentPage) : '',
     cover: book.cover,
+    coverArt: book.coverArt,
     genre: book.genre,
   });
 
@@ -103,9 +104,7 @@ function EditForm({ book }: { book: Book }) {
           draft={draft}
           onChange={setDraft}
           tooFar={tooFar}
-          heading="책 정보를 고쳐요"
-          sub="쪽수나 장르가 책과 다르면 여기서 맞춰요"
-          focusTitle={false}
+          isNew={false}
         />
       </ScrollView>
 

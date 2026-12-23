@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 
-import { color, family } from '@/shared/config';
+import { cardSurface, color, family, ledge } from '@/shared/config';
 import { useWordPaint } from '@/shared/lib/use-word-paint';
 import { sentenceAround, type Range } from '@/shared/ocr/selection';
 import { Quote } from '@/shared/ui';
@@ -14,8 +14,8 @@ type Rect = { x: number; y: number; width: number; height: number };
  * 누르면 단어 하나가 따로 한 표현, 옆으로 끌면 지나간 만큼이 한 표현(`useWordPaint`).
  * 스크롤 안에 놓여서 위아래 손짓은 스크롤에 양보한다(`horizontal`).
  *
- * 단어는 책에서 온 글이라 세리프다. 고른 표현은 잉크블루 바탕으로 칠하고, **같은 손짓으로
- * 고른** 단어끼리만 사이 틈까지 칠해서 하나의 덩어리로 보인다 — 따로 눌러서 이웃해 있는
+ * 단어는 책에서 온 글이라 세리프다. 고른 표현은 꿀색 타일이 되고, **같은 손짓으로
+ * 고른** 단어끼리만 한 타일로 붙는다 — 따로 눌러서 이웃해 있는
  * 두 표현은 틈이 남아서 둘로 보인다.
  */
 export function WordPicker({
@@ -81,6 +81,8 @@ export function WordPicker({
                 on ? styles.wordOn : null,
                 joined ? styles.joined : null,
                 continued ? styles.continued : null,
+                joined && !continued ? styles.first : null,
+                continued && !joined ? styles.last : null,
               ]}
             >
               <Quote style={[styles.text, on ? styles.textOn : null]}>
@@ -95,36 +97,46 @@ export function WordPicker({
 }
 
 /**
- * 단어 사이는 글자 사이 틈이 아니라 칠하는 칸의 안쪽 여백(`PAD`)과 바깥 틈(`GAP`)이다.
- * 한때 5+4+5로 14pt여서 문장이 성기게 읽혔다 — 글자 틈은 7pt, 따로 고른 두 표현 사이의 칠
- * 틈은 3pt다.
+ * 타일의 너비는 골라도 바뀌지 않는다. 끄는 동안 줄이 다시 나뉘면 손가락 아래의 단어가
+ * 달라진다 — 붙은 타일은 틈을 안쪽 여백으로 넘겨받고, 글자만 서로 다가선다.
  */
-const PAD = 2;
-const GAP = 3;
+const PAD = 12;
+const GAP = 8;
+/** 붙은 두 단어 사이에서 한쪽이 갖는 여백 */
+const NEAR = 3;
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 },
   word: {
+    ...cardSurface,
+    minHeight: 42,
+    justifyContent: 'center',
     paddingHorizontal: PAD,
-    paddingVertical: 3,
+    paddingVertical: 6,
     marginRight: GAP,
-    borderRadius: 7,
+    borderRadius: 14,
+    ...ledge(color.surface.edge, 3),
   },
-  wordOn: { backgroundColor: color.primaryTint },
-  /** 다음 단어와 붙는다 — 오른쪽 둥근 모서리와 틈을 없앤다 */
+  wordOn: {
+    backgroundColor: color.again.fill,
+    borderColor: color.again.fill,
+    ...ledge(color.again.edge, 3),
+  },
   joined: {
     marginRight: 0,
-    paddingRight: PAD + GAP,
+    paddingLeft: PAD + GAP / 2,
+    paddingRight: PAD + GAP / 2,
     borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
   },
-  /** 앞 단어에 이어진다 — 왼쪽 둥근 모서리를 없앤다 */
   continued: { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 },
+  first: { paddingLeft: PAD * 2 + GAP - NEAR, paddingRight: NEAR },
+  last: { paddingLeft: NEAR, paddingRight: PAD * 2 - NEAR },
   text: {
     fontFamily: family.serif,
     fontSize: 18,
     lineHeight: 26,
     color: color.text.primary,
   },
-  textOn: { color: color.primary },
+  textOn: { color: color.again.ink },
 });

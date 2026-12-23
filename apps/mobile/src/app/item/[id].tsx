@@ -20,11 +20,11 @@ import { alertFailure } from '@/shared/lib/alert-failure';
 import {
   ActionButton,
   AppText,
-  DisclosureRow,
   LoadFailed,
   MoreIcon,
   OptionSheet,
   ScreenHeader,
+  SheetRow,
   Tap,
   TrashIcon,
   showToast,
@@ -35,7 +35,7 @@ import { ItemDetail } from '@/widgets/item-detail/ui/item-detail';
  * 담은 표현 하나 — 문장 화면이나 서랍에서 표현을 누르면 온다. 뜻과, 이 표현을 만난
  * 문장들이 서랍(문장의 목록)과 따로 선다.
  *
- * **지우는 일은 여기서만 한다.** 헤더 오른쪽 ⋮ → '삭제하기'를 고르면 만난 문장 옆에 체크
+ * **지우는 일은 여기서만 한다.** 헤더 오른쪽 ⋮ → '문장 골라 삭제하기'를 고르면 만난 문장 옆에 체크
  * 칸이 서고, 고른 문장에서 이 표현을 뺀다. 전부 고르면 표현이 서랍에서 사라진다. 문장
  * 화면에는 지우는 자리를 두지 않는다 — 거기서는 문장을 읽는 일에 집중한다.
  */
@@ -148,7 +148,6 @@ export default function ItemScreen() {
       <ScreenHeader
         leading="back"
         onLeadingPress={() => router.back()}
-        title="담은 표현"
         trailing={
           !detail ? undefined : selecting ? (
             <Tap
@@ -216,7 +215,6 @@ export default function ItemScreen() {
                 ? `${picked.size}개 문장에서 삭제하기`
                 : '지울 문장을 골라주세요'
             }
-            variant="ink"
             disabled={!picked.size}
             loading={remove.isPending}
             onPress={confirmDelete}
@@ -225,10 +223,10 @@ export default function ItemScreen() {
       ) : null}
 
       <OptionSheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
-        <DisclosureRow
-          icon={<TrashIcon size={19} color={color.text.primary} />}
-          title="삭제하기"
-          body="만난 문장을 골라서 이 표현을 빼요."
+        <SheetRow
+          tone="heart"
+          icon={(tint) => <TrashIcon size={19} color={tint} />}
+          title="문장 골라 삭제하기"
           onPress={() => {
             setMenuOpen(false);
             setSelecting(true);

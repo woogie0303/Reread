@@ -62,7 +62,7 @@ export function ReadingWeekChart({
 
       {read ? (
         <AppText style={styles.summary}>
-          <AppText style={emphasis(color.primary)}>{week.days}일</AppText>
+          <AppText style={emphasis(color.read.text)}>{week.days}일</AppText>
           {week.pages > 0 ? ` 동안 ${week.pages}쪽 읽었어요` : ' 읽었어요'}
         </AppText>
       ) : (
@@ -110,8 +110,7 @@ export function ReadingWeekChart({
 
 const styles = StyleSheet.create({
   /**
-   * 중립 회색판이다. 예전에는 옅은 포인트 색을 깔았는데, 포인트 색이 테라코타가
-   * 되자 판 전체가 분홍빛으로 떠서 막대가 묻혔다. 판이 조용해야 막대가 선다.
+   * 중립판이다. 판이 조용해야 막대가 선다.
    */
   panel: { padding: 20, gap: 12, borderRadius: 24 },
   /** AltPanel의 배경·모서리를 그대로 가져온다 — Tap으로 바꾸며 직접 칠한다 */
@@ -131,7 +130,7 @@ const styles = StyleSheet.create({
   column: { flex: 1, alignItems: 'center', gap: 10 },
   /** 막대는 바닥에서 차오른다 */
   track: { height: TRACK, justifyContent: 'flex-end', alignItems: 'center' },
-  bar: { width: BAR, borderRadius: BAR / 2, backgroundColor: color.primary },
+  bar: { width: BAR, borderRadius: BAR / 2, backgroundColor: color.read.fill },
   /** 기록이 없는 날 — 빈 통이 아니라 바닥의 점 하나 */
   none: {
     width: BAR,
@@ -140,5 +139,5 @@ const styles = StyleSheet.create({
     backgroundColor: color.fill.bold,
   },
   day: { ...type.caption2, color: color.text.meta },
-  dayToday: { fontWeight: '700', color: color.primary },
+  dayToday: { fontWeight: '700', color: color.read.text },
 });

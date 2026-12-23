@@ -78,7 +78,36 @@ export function usePicks(words: Word[], { whole = false } = {}) {
     setRanges((prev) => without(prev, from, to));
   }, []);
 
+  /**
+   * 고른 순서. 목록은 문장 속 자리 순서라 마지막에 고른 것을 모른다. 끄는 동안 범위가
+   * 자라거나 줄어도 겹치면 같은 표현이다.
+   */
+  const [order, setOrder] = useState<Range[]>([]);
+  if (
+    order.length !== ranges.length ||
+    order.some((r) => !ranges.includes(r))
+  ) {
+    const kept = order.flatMap(
+      (old) => ranges.find((r) => r.from <= old.to && r.to >= old.from) ?? [],
+    );
+    setOrder([...new Set([...kept, ...ranges])]);
+  }
+  const undo = () => {
+    const last = order[order.length - 1];
+    if (last) unpick(last.from, last.to);
+  };
+
   const clear = useCallback(() => setRanges([]), []);
 
-  return { ranges, selected, groups, change, toggle, unpick, clear, limit };
+  return {
+    ranges,
+    selected,
+    groups,
+    change,
+    toggle,
+    unpick,
+    undo,
+    clear,
+    limit,
+  };
 }

@@ -5,6 +5,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,6 +43,9 @@ type Params = {
  */
 export default function BookAddScreen() {
   const insets = useSafeAreaInsets();
+  /** 화면이 조금 내려와 서는 만큼 알려야 버튼이 자판에 가리지 않는다 — `ask`와 같다 */
+  const windowHeight = useWindowDimensions().height;
+  const [height, setHeight] = useState(windowHeight);
   const router = useRouter();
   const params = useLocalSearchParams<Params>();
   const [draft, setDraft] = useState<BookDraft>({
@@ -91,6 +95,8 @@ export default function BookAddScreen() {
     <KeyboardAvoidingView
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Math.max(windowHeight - height, 0)}
+      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
     >
       <ScreenHeader
         leading="back"

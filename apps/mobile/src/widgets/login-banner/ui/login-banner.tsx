@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useGetAnonymousLimit } from '@/entities/sentence/api/sentence.api';
 import { color, gutter, type } from '@/shared/config';
 import { useSession } from '@/shared/session/session';
-import { AppText, Icon, Tap } from '@/shared/ui';
+import { AppText, Glass, Icon, Tap } from '@/shared/ui';
 
 /**
  * 로그인 없이 쓰는 독자에게 **좋아하는 문장을 5개 담았거나 문장 5개를 물어본 때부터** 떠 있는
@@ -27,31 +27,37 @@ export function LoginBanner() {
       onPress={() => router.push('/sign-in')}
       accessibilityRole="button"
       accessibilityLabel="로그인하면 더 많은 문장을 저장할 수 있어요. 로그인하기"
-      style={styles.banner}
+      style={styles.wrap}
     >
-      <Icon name="sparkle" size={15} color={color.primary} />
-      <AppText style={styles.text} numberOfLines={1}>
-        로그인하면 더 많은 문장을 저장할 수 있어요
-      </AppText>
-      <View style={styles.action}>
-        <AppText style={styles.actionLabel}>로그인</AppText>
-      </View>
+      <Glass style={styles.banner}>
+        <Icon name="sparkle" size={15} color={color.primaryText} />
+        <AppText
+          maxFontSizeMultiplier={1.4}
+          style={styles.text}
+          numberOfLines={1}
+        >
+          로그인하면 더 많은 문장을 저장할 수 있어요
+        </AppText>
+        <View style={styles.action}>
+          <AppText maxFontSizeMultiplier={1.4} style={styles.actionLabel}>
+            로그인
+          </AppText>
+        </View>
+      </Glass>
     </Tap>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: { marginHorizontal: gutter, marginBottom: 10 },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: gutter,
-    marginBottom: 8,
-    paddingVertical: 10,
+    paddingVertical: 9,
     paddingLeft: 14,
     paddingRight: 10,
-    borderRadius: 12,
-    backgroundColor: color.primaryTint,
+    borderRadius: 24,
   },
   text: {
     flex: 1,
@@ -62,7 +68,7 @@ const styles = StyleSheet.create({
   action: {
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 14,
     backgroundColor: color.primary,
   },
   actionLabel: {

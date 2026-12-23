@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   StyleSheet,
   TextInput,
@@ -18,8 +18,6 @@ import { Icon } from './icon';
  * 둘 다 글자가 상자 가운데보다 아래로 처져 있었다. iOS의 한 줄 `TextInput`은
  * `lineHeight`를 받으면 글자를 줄 상자의 아래쪽에 붙인다 — 타입 램프(`type.*`)를 통째로
  * 펼쳐 넣은 것이 원인이었다. 그래서 여기서는 크기·굵기만 가져오고 줄 높이는 주지 않는다.
- *
- * 높이 44는 엄지로 누르는 자리의 최소값이다.
  */
 export function SearchField({
   trailing,
@@ -30,15 +28,24 @@ export function SearchField({
   trailing?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={[styles.field, style]}>
+    <View style={[styles.field, focused && styles.focused, style]}>
       <Icon name="search" size={18} color={color.text.assistive} />
       <TextInput
-        placeholderTextColor={color.text.assistive}
+        placeholderTextColor={color.text.meta}
         returnKeyType="search"
         clearButtonMode="while-editing"
         autoCorrect={false}
         {...input}
+        onFocus={(event) => {
+          setFocused(true);
+          input.onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          input.onBlur?.(event);
+        }}
         style={styles.input}
       />
       {trailing}
@@ -51,11 +58,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: 44,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: color.surface.alt,
+    height: 52,
+    paddingHorizontal: 18,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: color.surface.edge,
+    backgroundColor: color.surface.card,
   },
+  focused: { borderColor: color.primary },
   input: {
     flex: 1,
     alignSelf: 'stretch',

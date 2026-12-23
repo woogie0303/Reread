@@ -23,11 +23,11 @@ import { alertFailure } from '@/shared/lib/alert-failure';
 import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import {
   AppText,
-  DisclosureRow,
   LoadFailed,
   MoreIcon,
   OptionSheet,
   ScreenHeader,
+  SheetRow,
   StarIcon,
   Tap,
   TrashIcon,
@@ -53,23 +53,20 @@ export default function BookScreen() {
   const lock = useSubmitLock();
 
   const [menuOpen, setMenuOpen] = useState(false);
-  /**
-   * 핀은 늘 한 권에 꽂혀 있다 — 고정한 책, 없으면 가장 최근에 등록한 책
-   * (`useReadingBooks`). 그래서 이 책에 핀이 꽂혔는지는 서버의 `pinned`가 아니라
-   * 홈 맨 위에 선 책이 이 책인지로 본다. 누르는 즉시 꽂힌 것처럼 보인다.
-   */
+  /** 누르는 즉시 바뀐 것처럼 보인다 */
   const pinned =
-    (update.isPending && update.variables?.pinned) || reading?.book.id === id;
+    (update.isPending ? update.variables?.pinned : undefined) ??
+    book?.pinned ??
+    false;
 
   /**
-   * 별 — 누르면 이 책을 홈 맨 위에 고정한다(다른 책의 고정은 풀린다). 이미 꽂힌
-   * 책에서는 누를 수 없다 — 핀은 뽑는 게 아니라 다른 책으로 옮기는 것이다.
-   * 한동안 ⋮ 안에 '홈 고정 풀기'로 있었는데, 지금 고정됐는지가 메뉴를 열어야 보였다.
+   * 별 — 누르면 이 책을 홈 맨 위에 고정한다(다른 책의 고정은 풀린다). 홈의 책장에서 고르는
+   * 것과 같은 고정이다. 다시 누르면 풀리고, 그때부터 맨 위에는 가장 최근에 읽은 책이 선다.
    */
   const togglePin = () => {
-    if (!book || pinned || update.isPending) return;
+    if (!book || update.isPending) return;
     update.mutate(
-      { pinned: true },
+      { pinned: !pinned },
       {
         onError: (error) => alertFailure('바꾸지 못했어요', error),
       },
@@ -145,7 +142,6 @@ export default function BookScreen() {
       <ScreenHeader
         leading="back"
         onLeadingPress={() => router.back()}
-        title="책"
         trailing={
           book ? (
             <View style={styles.actions}>
@@ -154,17 +150,14 @@ export default function BookScreen() {
                 <Tap
                   hitSlop={8}
                   onPress={togglePin}
-                  disabled={pinned}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: pinned, disabled: pinned }}
-                  accessibilityLabel={
-                    pinned ? '홈 맨 위에 고정된 책' : '홈에 고정하기'
-                  }
+                  accessibilityState={{ selected: pinned }}
+                  accessibilityLabel={pinned ? '홈 고정 풀기' : '홈에 고정하기'}
                 >
                   <StarIcon
                     size={22}
                     filled={pinned}
-                    color={pinned ? color.primary : color.text.primary}
+                    color={pinned ? color.again.edge : color.text.primary}
                   />
                 </Tap>
               ) : null}
@@ -252,12 +245,12 @@ export default function BookScreen() {
       <OptionSheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
         {book?.status === 'finished' ? (
           <>
-            <DisclosureRow
+            <SheetRow
               icon="bookmark"
               title="처음부터 다시 읽기"
               onPress={() => afterSheet(confirmReread)}
             />
-            <DisclosureRow
+            <SheetRow
               icon="clock"
               title="다 읽음 취소하기"
               onPress={() => afterSheet(() => changeStatus('resume'))}
@@ -265,19 +258,20 @@ export default function BookScreen() {
           </>
         ) : (
           <>
-            <DisclosureRow
+            <SheetRow
+              tone="read"
               icon="check"
               title="다 읽었어요"
               onPress={() => afterSheet(() => changeStatus('finish'))}
             />
             {book?.status === 'stopped' ? (
-              <DisclosureRow
+              <SheetRow
                 icon="bookmark"
                 title="이어 읽기"
                 onPress={() => afterSheet(() => changeStatus('resume'))}
               />
             ) : (
-              <DisclosureRow
+              <SheetRow
                 icon="close"
                 title="그만 읽기"
                 onPress={() => afterSheet(() => changeStatus('stop'))}
@@ -285,7 +279,7 @@ export default function BookScreen() {
             )}
           </>
         )}
-        <DisclosureRow
+        <SheetRow
           icon="write"
           title="책 수정하기"
           onPress={() =>
@@ -294,8 +288,9 @@ export default function BookScreen() {
             )
           }
         />
-        <DisclosureRow
-          icon={<TrashIcon size={19} color={color.text.primary} />}
+        <SheetRow
+          tone="heart"
+          icon={(tint) => <TrashIcon size={19} color={tint} />}
           title="책 삭제하기"
           onPress={() => afterSheet(confirmDelete)}
         />
@@ -319,8 +314,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: gutter,
     paddingTop: 12,
     backgroundColor: color.surface.base,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border.hairline,
   },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   spinner: { paddingTop: 40 },

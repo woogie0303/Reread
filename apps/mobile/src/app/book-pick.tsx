@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { ink } from '@/shared/config';
-import { DisclosureRow, SheetBackdrop, SheetPanel } from '@/shared/ui';
+import { SheetBackdrop, SheetPanel, SheetRow } from '@/shared/ui';
 
 /**
  * 책을 서가에 들이는 첫걸음 — 찾아서 넣을지, 손으로 적어 넣을지.
@@ -26,16 +26,14 @@ export default function BookPickScreen() {
         이 시트는 할 일을 다 한 것이라 스택에서 지운다.
       */}
       <SheetPanel>
-        <DisclosureRow
+        <SheetRow
           icon="search"
           title="책 검색하기"
-          body="제목이나 지은이로 찾아요. 표지와 쪽수가 함께 들어와요."
           onPress={() => router.replace('/book-search')}
         />
-        <DisclosureRow
+        <SheetRow
           icon="write"
           title="직접 입력하기"
-          body="검색에 없는 책이거나, 손으로 적는 게 더 빠를 때예요."
           onPress={() => router.replace('/book-add')}
         />
       </SheetPanel>

@@ -3,7 +3,8 @@ import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { CoverThumb } from '@/entities/book/ui/cover-thumb';
 import type { ItemSummary } from '@/entities/lexical-item/api/item.api';
 import { markSegments } from '@/entities/sentence/lib/segments';
-import { color, type } from '@/shared/config';
+import { MarkedText } from '@/entities/sentence/ui/marked-text';
+import { cardSurface, color, type } from '@/shared/config';
 import { AppText, Quote, Tap } from '@/shared/ui';
 
 /**
@@ -55,17 +56,11 @@ export function TodayItem({
         <AppText style={styles.eyebrow}>오늘 다시 볼 문장</AppText>
 
         {latest ? (
-          <Quote numberOfLines={3} style={styles.sentence}>
-            {segments.map((seg, i) =>
-              seg.mark ? (
-                <Quote key={i} style={styles.marked}>
-                  {seg.text}
-                </Quote>
-              ) : (
-                <Quote key={i}>{seg.text}</Quote>
-              ),
-            )}
-          </Quote>
+          <MarkedText
+            segments={segments}
+            numberOfLines={3}
+            style={styles.sentence}
+          />
         ) : (
           /* 문장을 못 찾은 항목 — 표현만이라도 세운다 */
           <Quote style={styles.sentence}>{item.term}</Quote>
@@ -95,12 +90,8 @@ export function TodayItemEmpty({ style }: { style?: StyleProp<ViewStyle> }) {
 
 const styles = StyleSheet.create({
   card: {
+    ...cardSurface,
     flexDirection: 'row',
-    borderRadius: 18,
-    backgroundColor: color.surface.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border.subtle,
-    overflow: 'hidden',
   },
   /** 본문 여백과 같은 선에 — 표지 윗변이 첫 줄 글자 윗변과 맞는다 */
   thumb: { marginTop: 14, marginLeft: 15 },
@@ -115,13 +106,6 @@ const styles = StyleSheet.create({
   eyebrow: { ...type.caption2, color: color.text.meta },
 
   sentence: { fontSize: 16, lineHeight: 25, color: color.text.primary },
-  marked: {
-    color: color.primary,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-    textDecorationColor: color.primaryLine,
-  },
-
   /** 빈 자리는 조용해야 한다 — 카드처럼 떠 있지 않고 점선으로만 자리를 잡는다 */
   blank: {
     backgroundColor: 'transparent',

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
-import { color, family, type } from '@/shared/config';
+import { cardSurface, color, family, type } from '@/shared/config';
 import { locate, WORD } from '@/shared/ocr/selection';
 import { AppText, Icon, Quote, Tap } from '@/shared/ui';
 
@@ -30,7 +30,7 @@ type SheetPick = SheetSentence['picks'][number];
  * 표현의 글자를 누르면 그 표현이 풀린다. 사진 위에서 짚지 못한 단어(글자 인식이 단어를
  * 쪼갰을 때)도 여기서 고른다.
  *
- * 글자 인식은 틀린다(단어가 빠지거나 줄 끝 하이픈이 남는다). 모서리의 연필을 누르면
+ * 글자 인식은 틀린다(단어가 빠지거나 줄 끝 하이픈이 남는다). 오른쪽 아래의 연필을 누르면
  * 바로 고치는 칸이 열리고, 다른 곳을 누르면 닫힌다. 길게 누르기는 쓰지 않는다 — iOS의 글자 선택이 떠서 어수선하다. 안내 글은 두지 않는다 —
  * 화면이 글로 어수선해지는 쪽이 더 나빴다.
  *
@@ -82,7 +82,7 @@ export function AskSentence({
           style={[styles.sentence, styles.editing]}
         />
       ) : (
-        <Quote style={[styles.sentence, styles.readonly]}>
+        <Quote style={styles.sentence}>
           {partsOf(
             sentence.text,
             sentence.picks.map((pick) => pick.surface),
@@ -112,46 +112,48 @@ export function AskSentence({
         </Quote>
       )}
 
-      {editing ? null : (
-        <Tap
-          onPress={() => setEditing(true)}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="글자 고치기"
-          style={styles.pencil}
-        >
-          <Icon name="write" size={14} color={color.text.assistive} />
-        </Tap>
-      )}
-
-      <View style={styles.chips}>
-        {sentence.picks.map((pick) => (
-          <View
-            key={`${pick.from}-${pick.to}-${pick.surface}`}
-            style={[styles.chip, pick.missing ? styles.chipMissing : null]}
+      <View style={styles.foot}>
+        <View style={styles.chips}>
+          {sentence.picks.map((pick) => (
+            <View
+              key={`${pick.from}-${pick.to}-${pick.surface}`}
+              style={[styles.chip, pick.missing ? styles.chipMissing : null]}
+            >
+              <Quote
+                style={[
+                  styles.chipText,
+                  pick.missing ? styles.chipTextMissing : null,
+                ]}
+              >
+                {pick.surface}
+              </Quote>
+              <Tap
+                hitSlop={10}
+                onPress={() => onRemovePick(pick)}
+                accessibilityRole="button"
+                accessibilityLabel={`${pick.surface} 빼기`}
+              >
+                <Icon
+                  name="close"
+                  size={12}
+                  color={
+                    pick.missing ? color.status.cautionary : color.again.text
+                  }
+                />
+              </Tap>
+            </View>
+          ))}
+        </View>
+        {editing ? null : (
+          <Tap
+            onPress={() => setEditing(true)}
+            hitSlop={14}
+            accessibilityRole="button"
+            accessibilityLabel="글자 고치기"
           >
-            <Quote
-              style={[
-                styles.chipText,
-                pick.missing ? styles.chipTextMissing : null,
-              ]}
-            >
-              {pick.surface}
-            </Quote>
-            <Tap
-              hitSlop={10}
-              onPress={() => onRemovePick(pick)}
-              accessibilityRole="button"
-              accessibilityLabel={`${pick.surface} 빼기`}
-            >
-              <Icon
-                name="close"
-                size={12}
-                color={pick.missing ? color.status.cautionary : color.primary}
-              />
-            </Tap>
-          </View>
-        ))}
+            <Icon name="write" size={17} color={color.text.assistive} />
+          </Tap>
+        )}
       </View>
 
       {missing ? (
@@ -210,12 +212,9 @@ function partsOf(text: string, surfaces: string[]): Part[] {
 
 const styles = StyleSheet.create({
   card: {
-    gap: 10,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: color.surface.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border.subtle,
+    ...cardSurface,
+    gap: 12,
+    padding: 17,
   },
   /** 책의 글이라 고치는 중에도 세리프다 */
   sentence: {
@@ -232,35 +231,35 @@ const styles = StyleSheet.create({
     borderColor: color.border.strong,
     textAlignVertical: 'top',
   },
-  marked: {
-    color: color.primary,
-    textDecorationLine: 'underline',
-    textDecorationColor: color.primaryLine,
+  marked: { backgroundColor: color.again.mark },
+
+  foot: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  chips: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
   },
-
-  /** 모서리의 연필이 글을 가리지 않게 오른쪽을 비운다 */
-  readonly: { paddingRight: 22 },
-  pencil: { position: 'absolute', top: 14, right: 14 },
-
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     /** 긴 구는 칩 안에서 줄을 바꾼다 — 칸을 넘으면 ✕가 밀려 나간다 */
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    paddingLeft: 10,
-    paddingRight: 9,
-    paddingVertical: 6,
-    borderRadius: 9,
-    backgroundColor: color.primaryTint,
+    gap: 8,
+    paddingLeft: 13,
+    paddingRight: 12,
+    paddingVertical: 7,
+    borderRadius: 17,
+    backgroundColor: color.again.bg,
   },
   chipMissing: { backgroundColor: color.fill.default },
   chipText: {
     flexShrink: 1,
-    fontSize: 14,
-    lineHeight: 18,
-    color: color.primary,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: color.again.text,
   },
   chipTextMissing: {
     color: color.status.cautionary,

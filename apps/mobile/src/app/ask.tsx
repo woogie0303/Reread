@@ -197,7 +197,7 @@ export default function AskScreen() {
   };
 
   /**
-   * 뜻을 묻지 않고 문장만 남긴다. 담고 나면 그 책의 '마음에 들었던 문장'을 편다.
+   * 뜻을 묻지 않고 문장만 남긴다. 담고 나면 그 책의 '마음에 든 문장'을 편다.
    * 질문 횟수도 쓰지 않는다 — 모델을 부르지 않으니까.
    */
   const keepOnly = async () => {
@@ -264,14 +264,12 @@ export default function AskScreen() {
 
         {words.length ? (
           <View style={styles.pick}>
-            <AppText style={styles.pickTitle}>
-              {surfaces.length
-                ? `고른 표현 ${surfaces.length}개 · 문장 ${sentenceCount}개`
-                : '모르는 단어를 누르세요'}
-            </AppText>
-            <AppText style={styles.pickHint}>
-              {picks.limit && `${limitMessage(picks.limit.reason)}.`}
-            </AppText>
+            <AppText style={styles.pickTitle}>모르는 단어를 누르세요</AppText>
+            {picks.limit ? (
+              <AppText style={styles.needPage}>
+                {limitMessage(picks.limit.reason)}
+              </AppText>
+            ) : null}
             <WordPicker
               words={words}
               ranges={picks.ranges}
@@ -286,8 +284,13 @@ export default function AskScreen() {
       <View style={[styles.footer, { paddingBottom: insets.bottom + 10 }]}>
         {/* 질문 시트(`AskSheet`)와 같은 모양 — 넓은 쪽이 묻기, 좁은 쪽(하트)이 그냥 담기 */}
         <ActionButton
-          label={left > 0 ? '이 문장 물어보기' : '문장만 담아두기'}
-          variant={left > 0 ? 'primary' : 'ink'}
+          label={
+            left <= 0
+              ? '문장만 담아두기'
+              : sentenceCount > 1
+                ? `${sentenceCount}문장 물어보기`
+                : '이 문장 물어보기'
+          }
           disabled={!askable || keepSentence.isPending}
           loading={createAsk.isPending}
           onPress={ask}
@@ -297,7 +300,7 @@ export default function AskScreen() {
         {fixed ? null : (
           <ActionButton
             label="그냥 마음에 든 문장이에요"
-            icon={<HeartIcon size={22} color={color.primary} />}
+            icon={<HeartIcon size={22} filled color={color.heart} />}
             iconOnly
             variant="subtle"
             disabled={!ready || createAsk.isPending}
@@ -324,13 +327,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: gutter,
     paddingTop: 4,
     paddingBottom: 24,
-    gap: 18,
+    gap: 22,
   },
 
-  needPage: { ...type.caption1, color: color.status.cautionary, marginTop: -8 },
-  pick: { gap: 8 },
-  pickTitle: { ...type.label1, fontWeight: '700', color: color.text.primary },
-  pickHint: { ...type.caption1, color: color.text.meta, marginBottom: 4 },
+  needPage: { ...type.label2, color: color.status.cautionary },
+  pick: { gap: 14 },
+  pickTitle: { ...type.body2, fontWeight: '700', color: color.text.primary },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
