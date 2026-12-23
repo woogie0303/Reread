@@ -16,6 +16,7 @@ import {
   MarkReadingDayDto,
   ReadingDayParam,
   ReadingMonthQuery,
+  ReadingYearQuery,
 } from './dto/reading.dto';
 import { ReadingService } from './reading.service';
 
@@ -43,6 +44,18 @@ export class ReadingController {
   @Get('days')
   days(@CurrentReader() readerId: string, @Query() query: ReadingMonthQuery) {
     return this.reading.month(readerId, query.year, query.month);
+  }
+
+  /** 언제였든 가장 최근에 읽은 서른 날 */
+  @Get('recent')
+  recent(@CurrentReader() readerId: string) {
+    return this.reading.recent(readerId);
+  }
+
+  /** ?year= — 그 해의 읽은 날만 */
+  @Get('year')
+  year(@CurrentReader() readerId: string, @Query() query: ReadingYearQuery) {
+    return this.reading.year(readerId, query.year);
   }
 
   /** 쪽수 없이 읽은 날로 표시한다 — 오늘이거나 지난 이레 */

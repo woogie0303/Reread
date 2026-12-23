@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -13,6 +14,7 @@ import { LexicalItem } from '../items/lexical-item.schema';
 import { ReadingService } from '../reading/reading.service';
 import { Sentence } from '../sentences/sentence.schema';
 import { Book, type BookDocument, type Correction } from './book.schema';
+import { hasCoverArt, missingCoverArts } from './cover-art';
 import type {
   CreateBookDto,
   ListBooksQuery,
@@ -43,6 +45,8 @@ function undoOf(book: Book, page: number, today: Day): Correction | undefined {
 
 @Injectable()
 export class BooksService {
+  private readonly log = new Logger(BooksService.name);
+
   constructor(
     @InjectModel(Book.name) private readonly books: Model<Book>,
     @InjectModel(Sentence.name) private readonly sentences: Model<Sentence>,
@@ -58,14 +62,25 @@ export class BooksService {
   async create(readerId: string, dto: CreateBookDto): Promise<BookDocument> {
     assertPageInBook({ pages: dto.pages }, dto.currentPage || undefined);
 
-    return this.books.create({
+    const owner = new Types.ObjectId(readerId);
+    const book = await this.books.create({
       ...dto,
-      readerId: new Types.ObjectId(readerId),
+      readerId: owner,
       startPage: dto.currentPage ?? 0,
     });
+    /** 책은 이미 담겼다 — 오류를 주면 독자가 한 번 더 눌러 두 권이 된다 */
+    return this.withCoverArts(
+      owner,
+      book,
+      async () =>
+        (await this.books.findOne({ _id: book._id, readerId: owner })) ?? book,
+    );
   }
 
-  list(readerId: string, query: ListBooksQuery = {}): Promise<BookDocument[]> {
+  async list(
+    readerId: string,
+    query: ListBooksQuery = {},
+  ): Promise<BookDocument[]> {
     const filter: Record<string, unknown> = {
       readerId: new Types.ObjectId(readerId),
     };
@@ -78,10 +93,57 @@ export class BooksService {
       finished: { finishedAt: { $ne: null } },
       stopped: { finishedAt: null, stoppedAt: { $ne: null } },
     };
-    return this.books
-      .find({ $and: [filter, query.status ? byStatus[query.status] : {}] })
-      .sort({ createdAt: -1 })
-      .exec();
+    const read = () =>
+      this.books
+        .find({ $and: [filter, query.status ? byStatus[query.status] : {}] })
+        .sort({ createdAt: -1 })
+        .exec();
+    const books = await read();
+    if (books.every(hasCoverArt)) return books;
+    return this.withCoverArts(filter.readerId as Types.ObjectId, books, read);
+  }
+
+  /**
+   * 번호를 채우고 다시 읽는다. 그림을 못 골랐다고 책을 더하거나 보는 일을 막지 않는다 — 어디서
+   * 실패하든 이미 가진 것(`known`)을 돌려주고, 번호는 다음 목록에서 채운다.
+   */
+  private async withCoverArts<T>(
+    owner: Types.ObjectId,
+    known: T,
+    read: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      await this.fillCoverArts(owner);
+      return await read();
+    } catch (error) {
+      this.log.error(`그림 표지를 고르지 못했어요: ${String(error)}`);
+      return known;
+    }
+  }
+
+  /**
+   * 번호가 없는 책에 그림 표지의 번호를 적는다.
+   *
+   * **책을 먼저 담고 나서 고른다.** 동시에 더한 두 권도 같은 책장을 보고 같은 차례로 고르므로
+   * 서로 다른 그림이 되고, 먼저 적은 번호가 이긴다.
+   */
+  private async fillCoverArts(owner: Types.ObjectId): Promise<void> {
+    const books = await this.books
+      .find({ readerId: owner }, { title: 1, author: 1, cover: 1, coverArt: 1 })
+      .sort({ createdAt: 1, _id: 1 });
+    const arts = missingCoverArts(books);
+    if (!arts.size) return;
+    await this.books.bulkWrite(
+      [...arts].map(([id, coverArt]) => ({
+        updateOne: {
+          /** null은 값이 없는 것과 null에 모두 맞는다 */
+          filter: { _id: new Types.ObjectId(id), coverArt: null },
+          update: { $set: { coverArt } },
+          /** 독자가 책을 고친 것이 아니다 */
+          timestamps: false,
+        },
+      })),
+    );
   }
 
   async find(readerId: string, id: string): Promise<BookDocument> {

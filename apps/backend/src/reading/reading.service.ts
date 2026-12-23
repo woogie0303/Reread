@@ -57,6 +57,8 @@ export type ReadingWeek = {
 const WINDOW = 7;
 /** 연속을 거슬러 볼 만큼만 */
 const LOOKBACK = 400;
+/** 홈의 마당에 서는 날 수 */
+export const RECENT_DAYS = 30;
 /** 며칠 전까지 채울 수 있는지 */
 export const BACKFILL_DAYS = 7;
 
@@ -365,6 +367,54 @@ export class ReadingService {
       `${last.slice(0, 7)}-01`,
       last,
     );
+  }
+
+  /**
+   * 그 해의 **읽은 날만**, 날짜순으로. 달력의 칸을 채우는 `month`와 달리 빈 날은 뺀다 — 한 해를
+   * 이어진 땅 하나로 그리는 화면이라 빈 날이 필요 없다.
+   */
+  async year(readerId: string, year: number): Promise<ReadingDayView[]> {
+    const days = await this.views(
+      new Types.ObjectId(readerId),
+      `${year}-01-01`,
+      `${year}-12-31`,
+    );
+    return days.filter((day) => day.read);
+  }
+
+  /**
+   * 가장 최근에 읽은 서른 날, 날짜순으로. 해나 달로 자르지 않는다 — 1월 1일에도, 여러 해를 쉰
+   * 독자에게도 홈의 마당이 비지 않아야 한다.
+   *
+   * 쪽수와 표시에서 각각 가장 늦은 서른 날씩만 보면 된다. 합친 뒤 서른 번째 안에 드는 날은 어느
+   * 한쪽에서도 서른 번째 안에 있다.
+   */
+  async recent(readerId: string): Promise<ReadingDayView[]> {
+    const owner = new Types.ObjectId(readerId);
+    const [logged, marked] = await Promise.all([
+      this.logs.aggregate<{ _id: Day }>([
+        { $match: { readerId: owner, pages: { $gt: 0 } } },
+        { $group: { _id: LOG_DAY } },
+        { $sort: { _id: -1 } },
+        { $limit: RECENT_DAYS },
+      ]),
+      this.days
+        .find({ readerId: owner, 'marks.0': { $exists: true } }, { day: 1 })
+        .sort({ day: -1 })
+        .limit(RECENT_DAYS)
+        .lean(),
+    ]);
+    const found = [
+      ...new Set([
+        ...logged.map((row) => row._id),
+        ...marked.map((row) => row.day),
+      ]),
+    ]
+      .sort()
+      .slice(-RECENT_DAYS);
+    if (!found.length) return [];
+    const views = await this.views(owner, found[0], found[found.length - 1]);
+    return views.filter((view) => view.read);
   }
 
   private async day(owner: Types.ObjectId, day: Day): Promise<ReadingDayView> {
