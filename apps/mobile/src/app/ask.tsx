@@ -6,6 +6,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +34,7 @@ import {
   HeartIcon,
   ScreenHeader,
   ToastHost,
+  showToast,
 } from '@/shared/ui';
 import { SentenceField } from '@/widgets/ask/ui/sentence-field';
 import { WordPicker } from '@/widgets/ask/ui/word-picker';
@@ -63,6 +65,12 @@ type Params = {
  */
 export default function AskScreen() {
   const insets = useSafeAreaInsets();
+  /**
+   * 이 화면은 위가 조금 내려온 네이티브 모달이다. KeyboardAvoidingView는 제 자리를
+   * 화면 맨 위로 알고 재서, 내려온 만큼 알려주지 않으면 버튼이 키보드에 가린다.
+   */
+  const windowHeight = useWindowDimensions().height;
+  const [height, setHeight] = useState(windowHeight);
   const router = useRouter();
   const openScan = useOpenScan();
 
@@ -117,7 +125,9 @@ export default function AskScreen() {
   const askable = fixed
     ? Boolean(saved.data && surfaces.length)
     : ready && surfaces.length > 0;
-  const moveProgress = usePatchProgress(book?.id ?? '');
+  const moveProgress = usePatchProgress(book?.id ?? '', {
+    onError: () => showToast('읽은 쪽을 저장하지 못했어요'),
+  });
 
   const createAsk = usePostAsk();
   const keepSentence = usePostSentence();
@@ -127,7 +137,7 @@ export default function AskScreen() {
   /**
    * 문장을 적은 쪽까지는 읽은 것이다 — 담을 때 진도도 그만큼 옮긴다.
    * 앞으로만 간다: 예전 쪽을 다시 펴서 적었다고 진도가 뒤로 가면 안 된다.
-   * 진도를 못 옮겨도 문장 담기는 실패가 아니다.
+   * 진도를 못 옮겨도 문장 담기는 실패가 아니다 — 토스트로만 알린다.
    */
   const recordPage = () => {
     if (!book || !page || page <= lastPage) return;
@@ -213,6 +223,8 @@ export default function AskScreen() {
     <KeyboardAvoidingView
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Math.max(windowHeight - height, 0)}
+      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
     >
       <ScreenHeader
         leading="close"

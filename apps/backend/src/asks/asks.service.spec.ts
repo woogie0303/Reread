@@ -5,7 +5,7 @@ function build() {
   const updateMany = jest.fn().mockResolvedValue({ modifiedCount: 0 });
   const service = new AsksService(
     { updateMany } as never,
-    ...(Array(6).fill({}) as [never, never, never, never, never, never]),
+    ...(Array(7).fill({}) as [never, never, never, never, never, never, never]),
   );
   return { service, updateMany };
 }

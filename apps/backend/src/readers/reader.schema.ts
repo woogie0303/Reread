@@ -102,7 +102,7 @@ export class Reader {
   @Prop()
   profileImage?: string;
 
-  /** 다 읽은 책의 수 */
+  /** 예전에 앱이 보내던 다 읽은 책의 수. 지금은 책장에서 센다(`AuthService.me`). */
   @Prop({ default: 0 })
   booksFinished!: number;
 

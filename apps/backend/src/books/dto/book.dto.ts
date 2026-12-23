@@ -1,5 +1,10 @@
 import { ToBoolean } from '../../common/to-boolean';
-import { GENRES, type Genre } from '../book.schema';
+import {
+  BOOK_STATUSES,
+  GENRES,
+  type BookStatus,
+  type Genre,
+} from '../book.schema';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -82,6 +87,11 @@ export class UpdateBookDto extends CreateBookDto {
 }
 
 export class ListBooksQuery {
+  @IsOptional()
+  @IsIn(BOOK_STATUSES, { message: '책의 상태가 올바르지 않아요.' })
+  status?: BookStatus;
+
+  /** 1.0.2까지의 앱이 쓴다. false는 '다 읽지 않은 책'이라 그만 읽은 책도 든다. */
   @IsOptional()
   @ToBoolean()
   @IsBoolean()

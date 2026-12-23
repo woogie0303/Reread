@@ -18,7 +18,7 @@ import { DrawerList } from '@/widgets/drawer/ui/drawer-list';
 export default function DrawerScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { feed, waiting: waitingRows } = useSentenceFeed();
+  const { feed, waiting: waitingRows, isPending, error } = useSentenceFeed();
   /** 답을 기다리는 문장 — 목록엔 없고, 할 일이라 서랍 위에서 말을 건다 */
   const waiting = waitingRows.length;
   const [searching, setSearching] = useState(false);
@@ -43,7 +43,9 @@ export default function DrawerScreen() {
         ) : (
           <View style={styles.headText}>
             <AppText style={styles.title}>서랍</AppText>
-            <AppText style={styles.summary}>문장 {feed.length}개</AppText>
+            {isPending || error ? null : (
+              <AppText style={styles.summary}>문장 {feed.length}개</AppText>
+            )}
           </View>
         )}
         {feed.length > 0 || searching ? (

@@ -1,3 +1,5 @@
+import type { ReadingSource } from '@/shared/api/types';
+
 /**
  * 읽고 있는 책 하나의 진도. 실제 값은 서버에서 온다
  * (`entities/reading/api/reading.api.ts`, `entities/book/api/book.api.ts`) —
@@ -20,11 +22,17 @@ export type ReadingProgress = {
 };
 
 export type ReadingDay = {
+  /** 'YYYY-MM-DD' */
+  day: string;
   label: string;
   /** 그날 읽은 양, 0~1. 그 주에 가장 많이 읽은 날이 1이다. */
   amount: number;
   /** 그날 실제로 읽은 쪽수 — 막대 높이는 비율이지만 합계는 이쪽에서 센다 */
   pages: number;
+  /** 읽은 날 — 쪽수가 0이어도 참일 수 있다 */
+  read: boolean;
+  /** 무엇으로 읽은 날이 됐는지 */
+  sources: ReadingSource[];
   /** 오늘 — 아직 지나지 않은 날이라 라벨로만 표시한다 */
   today?: boolean;
 };
@@ -35,12 +43,15 @@ export type ReadingWeek = {
   days: number;
   /** 이레치 합계 쪽수 — 막대는 비율만 말하므로 양은 글로 적는다 */
   pages: number;
-  /** 연속 일수 — 지난주까지 이어진다 */
-  streak: number;
   bars: ReadingDay[];
 };
 
-export type ReadingCalendarDay = { date: Date; pages: number };
+export type ReadingCalendarDay = {
+  date: Date;
+  pages: number;
+  read: boolean;
+  sources: ReadingSource[];
+};
 
 export type GenreShare = {
   genre: string;

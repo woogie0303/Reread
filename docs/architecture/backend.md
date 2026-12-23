@@ -51,6 +51,144 @@ safely. A parent deleted first leaves orphaned children with no recovery path.
 Every new collection that stores user-owned data must be registered in the
 account-deletion service.
 
+## Local days, not server days
+
+A "day" is a label (`YYYY-MM-DD`) in the **reader's** time zone, decided once at write time from the
+`X-Time-Zone` header (default `Asia/Seoul`) and never recomputed. Never derive a day from the
+server's clock zone. Clients use the label; the ISO `date` next to it only serves apps up to 1.0.2.
+An unknown zone falls back to the default instead of being rejected. The zone itself is used for that
+request only and is never stored.
+
+Rows written before this rule hold the old server's local midnight in `reading_logs.day`: 00:00 UTC
+if it ran in UTC, 15:00 UTC if it ran in Seoul. Both read back as the date the app showed then, so
+they need no migration. **What cannot be recovered:** if the old server ran in UTC, reading done
+between 00:00 and 09:00 in Seoul was filed under the previous date. One row gathers a whole day's
+updates, so its timestamps cannot split it again; those rows stay as they are. Which case applies in
+production is unknown until `MODE=check` of `apps/backend/scripts/reading-days.mongosh.js` is run
+there — run it before deploying, because new rows also use 00:00 UTC.
+
+## Facts, not scores
+
+Record what happened and compute from it. `reading_days` holds one row per reader and day, with
+marks saying how it was recorded (`pages`, `button`, `sentence`, `backfill`) and when. Marking is
+idempotent: ensure the row, then push the mark only if an equal one is absent.
+
+- A Reading Day outlives the book, sentence or page count that produced it. Only correcting today's
+  own pages back to zero, or the reader cancelling a day they marked by hand, removes a mark.
+- Before/after comparisons of reading habits count `pages` marks only — the other sources did not
+  exist earlier.
+- Pages read follow `currentPage - startPage`. The book and its page log are two collections, so
+  anything that changes both runs one at a time per book under a short lease on the book document
+  (`BooksService.inTurn`). Do not rely on transactions: a standalone MongoDB has none.
+  The lease expires after 5 s, and a request that has waited 6 s takes it over: a lock may never stop
+  a reader from saving. Servers from before this rule ignore the lease, so the first deploy is
+  unprotected while the old server is still running.
+- Moving `currentPage` backwards corrects a typo. Only `POST /books/:id/reread` starts a new read.
+- The last backwards move is kept on the book (`correction`: its date, the page and `startPage` before
+  it, and the pages taken from each date). Moving forward to that page or past it **on the same date**
+  undoes the correction: the pages return to their own dates and only the excess counts for today. On
+  a later date it is ordinary reading. Any forward move clears it; until then it stays on the book.
+
+Known limits:
+
+- A wrong decrease that is fixed on a later date counts the difference as read that day.
+- Within one date, undoing a wrong decrease and reading past a corrected page look the same. If 53 was
+  a typo for 35, correcting it and then reaching 60 the same day counts 7 pages for that move, not 25.
+- If the server dies between saving a book's page and its page log, those pages are missing from the
+  log. The book's page is right, and saving the same page again does not add them.
+
+### Before deploying this
+
+The privacy policy that covers this data
+(`docs/privacy-policy.md`) took effect on 2026-12-22, so deploying is allowed. It covers:
+
+- Reading Days stay after their book is deleted, until the account is deleted.
+- What is stored: the date, how it was recorded, when it was recorded and, for page marks, the book's
+  id (`reading_days`); the starting page, the date set aside, earlier finishes and the last page
+  correction (`books`).
+- The time zone is received with each request to decide the date, and is not stored.
+
+Storing anything else means revising the policy first.
+
+### Rolling back
+
+Redeploying the previous server needs no database change; it ignores the new fields and
+`reading_days`. While it runs:
+
+- Reading Days without pages are not shown or recorded.
+- If that server cuts days in Seoul time, the switch-over date can show only part of a book's pages:
+  the two servers wrote that date as two rows (15:00 and 00:00 UTC) and the old one reads one of
+  them. Nothing is lost; the new server adds both.
+- Deleting an account, or signing in from an anonymous reader, leaves `reading_days` rows behind.
+
+After returning to the new server, once the old one has stopped, back up and run
+`apps/backend/scripts/reading-days-orphans.mongosh.js` with `MODE=check`, then `MODE=apply`. It moves
+rows to the account that now owns the same books and **permanently deletes** the rest. Do this
+promptly: until then the data of deleted accounts is still stored.
+
+## Refresh tokens
+
+An anonymous reader has no other way back to their records, so losing a token loses the records.
+
+- **A used token stays valid until its replacement is first used.** The response may never reach the
+  app. Only the app coming back with the new refresh token proves it arrived; using the new access
+  token does not, because the app saves the two separately.
+- One token may hand out several replacements when responses keep getting lost. The first one used
+  wins, decided by one atomic update on the parent (`confirmedBy`), so it holds across servers.
+  A second one being used, or the parent coming back after that, means theft: every session of that
+  reader is cut.
+- Issuing a replacement moves the parent's expiry to match it. Deciding whether to accept a
+  replacement needs its parent, so the parent must not expire first. A missing parent means the
+  account was deleted or merged.
+- Logging out revokes the token and its parent. Replacements still on their way are refused because
+  their parent is revoked.
+- Anonymous readers get `ANON_REFRESH_TOKEN_TTL_DAYS` (365), everyone else `REFRESH_TOKEN_TTL_DAYS`
+  (30). Each refresh starts the period again.
+
+**What this costs:** a stolen token that was just used used to be refused at once. Now it works until
+the owner's app next refreshes, which is usually the next time they open it, but can take as long as
+the token lives: up to a year for an anonymous reader. If both sides then continue, the second one to
+come back is refused and every session is cut.
+
+### Deploying and rolling back
+
+No migration is needed. Old rows work as they are, and the old server ignores the new fields.
+
+While old and new servers run together, a refresh answered by the old server revokes its token at
+once. If that response is lost, or the server stops before issuing the replacement, the reader is
+cut off exactly as before this change. This risk ends when the last old server stops.
+
+Anonymous tokens issued earlier keep their 30 days until the app next refreshes. To save readers who
+would expire first, once the last old server has stopped, back up and run
+`apps/backend/scripts/anonymous-tokens.mongosh.js` with `MODE=check`, then `MODE=apply`.
+
+After rolling back:
+
+- Lost responses cut readers off again, and anonymous tokens go back to 30 days at their next refresh.
+- The old server does not revoke the parent when a replacement is used, so a parent issued shortly
+  before the rollback stays valid until it expires, and logging out does not stop it.
+
+When the new server is back, revoke those parents. Back up first and run this in `mongosh`:
+
+```js
+const used = db.refresh_tokens.distinct('issuedFrom', {
+  issuedFrom: { $exists: true },
+  revokedAt: { $exists: true },
+});
+db.refresh_tokens.updateMany(
+  { _id: { $in: used }, revokedAt: { $exists: false } },
+  { $set: { revokedAt: new Date() } },
+);
+```
+
+An app may give up waiting for a refresh only once this server is live. With the old server, giving
+up early is itself a lost response.
+
+## Changing a released response
+
+Add fields; do not change what an existing field means while a released app reads it
+(`daysRead` and `streak` still count only days with pages; `readDays` is the new count).
+
 ## Validation messages
 
 All DTO validation messages must be in the **user-facing language** of the app.
@@ -88,6 +226,10 @@ state — not an error.
 **Structured output**: validate responses with a schema (e.g. zod) regardless of
 whether the model enforces it natively. On parse failure, retry once; on second failure,
 mark the request as deferred.
+
+**Optional fields never fail an answer**: only what the reader needs to keep going
+(translation, term, meaning) can fail a sentence. Extras — `translationSpan`, `usages`
+(ADR-0005) — default to empty when missing or malformed.
 
 ## Capture-never-fails pattern
 

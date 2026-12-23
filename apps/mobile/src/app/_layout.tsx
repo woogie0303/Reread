@@ -13,6 +13,7 @@ import { QueryProvider } from '@/shared/query/provider';
 import { initMonitoring, wrapRoot } from '@/shared/monitoring/sentry';
 import { SessionProvider, useSession } from '@/shared/session/session';
 import { ToastHost } from '@/shared/ui';
+import { ConnectionLost } from '@/widgets/connection-lost/ui/connection-lost';
 import { hasSeenOnboarding } from '@/widgets/onboarding/model/seen';
 
 initMonitoring();
@@ -94,6 +95,8 @@ function Gate() {
     if (status === 'loading' || seen === null) return;
 
     SplashScreen.hideAsync();
+    /** 누구인지 아직 모른다 — 갈 곳을 고르지 않고 이어질 때까지 덮어 둔다 */
+    if (status === 'offline') return;
     const at = segments[0];
 
     /**
@@ -156,6 +159,7 @@ function Gate() {
         <Stack.Screen name="scan" />
         <Stack.Screen name="pending" />
         <Stack.Screen name="genres" />
+        <Stack.Screen name="bookshelf" />
         {/* 밀어서 닫으면 '봤다'가 적히지 않고, 로그인 전이면 돌아갈 자리도 없다 */}
         <Stack.Screen
           name="onboarding"
@@ -166,6 +170,7 @@ function Gate() {
           }}
         />
       </Stack>
+      {status === 'offline' ? <ConnectionLost /> : null}
     </>
   );
 }

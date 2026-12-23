@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Ask, AskSchema } from '../asks/ask.schema';
 import { Book, BookSchema } from '../books/book.schema';
 import { LexicalItem, LexicalItemSchema } from '../items/lexical-item.schema';
+import { ReadingDay, ReadingDaySchema } from '../reading/reading-day.schema';
 import { ReadingLog, ReadingLogSchema } from '../reading/reading-log.schema';
 import { Reader, ReaderSchema } from '../readers/reader.schema';
 import { Retell, RetellSchema } from '../retells/retell.schema';
@@ -34,6 +35,7 @@ import { TokenService } from './token.service';
       { name: Ask.name, schema: AskSchema },
       { name: Retell.name, schema: RetellSchema },
       { name: ReadingLog.name, schema: ReadingLogSchema },
+      { name: ReadingDay.name, schema: ReadingDaySchema },
     ]),
     JwtModule.registerAsync({
       inject: [ConfigService],

@@ -5,6 +5,7 @@ import { Ask, AskSchema } from '../asks/ask.schema';
 import { Book, BookSchema } from '../books/book.schema';
 import { LexicalItem, LexicalItemSchema } from '../items/lexical-item.schema';
 import { Reader, ReaderSchema } from '../readers/reader.schema';
+import { ReadingModule } from '../reading/reading.module';
 import { Sentence, SentenceSchema } from './sentence.schema';
 import { SentencesController } from './sentences.controller';
 import { SentencesService } from './sentences.service';
@@ -19,6 +20,7 @@ import { SentencesService } from './sentences.service';
       { name: Reader.name, schema: ReaderSchema },
     ]),
     AuthModule,
+    ReadingModule,
   ],
   controllers: [SentencesController],
   providers: [SentencesService],

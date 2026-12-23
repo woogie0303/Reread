@@ -74,7 +74,11 @@ export function usePostSentence() {
   return useMutation({
     mutationFn: (body: { bookId: string; text: string; page?: number }) =>
       api<ApiSentence>('/sentences', { method: 'POST', body }),
-    onSuccess: () => client.invalidateQueries({ queryKey: sentencesKey }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: sentencesKey });
+      /** 문장을 담은 날도 읽은 날이다 */
+      client.invalidateQueries({ queryKey: ['reading'] });
+    },
   });
 }
 

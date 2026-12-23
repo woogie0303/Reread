@@ -52,3 +52,18 @@ export function agoLabel(date: string | Date, now = new Date()): string {
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}시간`;
   return savedLabel(date);
 }
+
+/** 이 기기의 날짜를 서버가 쓰는 꼴('YYYY-MM-DD')로 */
+export function dayKey(date = new Date()): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * 'YYYY-MM-DD'를 이 기기의 그날 0시로. `new Date('2026-12-22')`는 UTC 0시라, 미국에서는
+ * 하루 전날이 된다.
+ */
+export function dateOfDay(day: string): Date {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date);
+}

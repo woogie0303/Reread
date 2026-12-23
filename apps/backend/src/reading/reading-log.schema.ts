@@ -1,5 +1,40 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
+import { addDays, dayIn, type Day } from '../common/time-zone';
+
+/**
+ * `day`에 적힌 시각을 날짜로 읽는 시간대. **독자의 시간대가 아니라 저장하는 약속이다.**
+ *
+ * 날짜는 독자의 시간대로 먼저 정하고(`dayIn`), 그 이름을 UTC 0시로 적는다. 예전 서버는
+ * 자기 시간대의 0시를 적었는데, 서버가 UTC였든 서울이었든 그 시각을 서울 시간으로 읽으면
+ * 그때 보여준 날짜가 그대로 나온다. 그래서 옛 기록을 옮기지 않아도 되고, 예전 서버로
+ * 되돌려도 새 기록이 읽힌다.
+ */
+const LOG_ZONE = 'Asia/Seoul';
+const LOG_OFFSET = '+09:00';
+
+/** 날짜를 `ReadingLog.day`에 적는 꼴로 */
+export function logDayOf(day: Day): Date {
+  return new Date(`${day}T00:00:00Z`);
+}
+
+/** `ReadingLog.day`에 적힌 시각이 며칠인지 */
+export function dayOfLog(at: Date): Day {
+  return dayIn(at, LOG_ZONE);
+}
+
+/** `from`부터 `to`까지(둘 다 든다)의 기록을 찾는 조건 */
+export function logWindow(from: Day, to: Day): { $gte: Date; $lt: Date } {
+  return {
+    $gte: new Date(`${from}T00:00:00${LOG_OFFSET}`),
+    $lt: new Date(`${addDays(to, 1)}T00:00:00${LOG_OFFSET}`),
+  };
+}
+
+/** 집계에서 `dayOfLog`와 같은 일을 하는 식 */
+export const LOG_DAY = {
+  $dateToString: { date: '$day', format: '%Y-%m-%d', timezone: LOG_ZONE },
+};
 
 /**
  * 하루에 몇 쪽 읽었는지.
@@ -15,7 +50,7 @@ export class ReadingLog {
   @Prop({ type: Types.ObjectId, ref: 'Book', required: true })
   bookId!: Types.ObjectId;
 
-  /** 그날 0시. 하루를 세는 단위라 시각은 버린다. */
+  /** 시각이 아니라 날짜다 — `logDayOf`로 적고 `dayOfLog`로 읽는다 */
   @Prop({ required: true })
   day!: Date;
 

@@ -100,6 +100,8 @@ export function useSentenceFeed() {
   });
   const waiting = all.filter((row) => row.pending);
   const feed = all.filter((row) => !row.pending);
+  /** 표현(`items`)을 못 받으면 밑줄도 갈래도 비어서, 담은 적 없는 것처럼 보인다 */
+  const failed = [asks, liked, items].filter((q) => q.isError && !q.data);
   const settled = !asks.isPending && !liked.isPending;
   const brimming =
     (asks.data?.length ?? 0) >= limit || (liked.data?.length ?? 0) >= limit;
@@ -107,8 +109,9 @@ export function useSentenceFeed() {
   return {
     feed,
     waiting,
-    isPending: asks.isPending || liked.isPending,
-    error: asks.error ?? liked.error ?? null,
+    isPending: asks.isPending || liked.isPending || items.isPending,
+    error: failed[0]?.error ?? null,
+    retry: () => failed.forEach((query) => void query.refetch()),
     hasMore: settled && brimming && limit < FEED_MAX,
     loadingMore: limit > FEED_PAGE && (asks.isFetching || liked.isFetching),
     loadMore: () => setLimit((n) => Math.min(FEED_MAX, n + FEED_PAGE)),
@@ -130,5 +133,12 @@ export function useGetBookSentenceFeed(bookId: string) {
     items: items.data ?? [],
   }).filter((row) => row.claimed);
 
-  return { rows, isPending: sentences.isPending || items.isPending };
+  const failed = [sentences, items].filter((q) => q.isError && !q.data);
+
+  return {
+    rows,
+    isPending: sentences.isPending || items.isPending,
+    error: failed[0]?.error ?? null,
+    retry: () => failed.forEach((query) => void query.refetch()),
+  };
 }

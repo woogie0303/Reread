@@ -1,13 +1,45 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Ask } from '../asks/ask.schema';
 import { assertPageInBook } from '../common/page-in-book';
+import { dayIn, type Day } from '../common/time-zone';
 import { LexicalItem } from '../items/lexical-item.schema';
 import { ReadingService } from '../reading/reading.service';
 import { Sentence } from '../sentences/sentence.schema';
-import { Book, type BookDocument } from './book.schema';
-import type { CreateBookDto, UpdateBookDto } from './dto/book.dto';
+import { Book, type BookDocument, type Correction } from './book.schema';
+import type {
+  CreateBookDto,
+  ListBooksQuery,
+  UpdateBookDto,
+} from './dto/book.dto';
+
+/** 잠금을 쥔 서버가 꺼졌을 때 풀리는 시간. 한 번 고치는 일은 이보다 훨씬 짧다. */
+const LOCK_MS = 5_000;
+/** 차례를 기다리는 시간. 이만큼 기다렸으면 남은 잠금을 무시하고 가져온다. */
+const LOCK_WAIT_MS = 6_000;
+
+/**
+ * 줄인 그날, 그 뒤로 진도가 그대로일 때만 쓸 수 있다. 며칠 뒤 그 쪽을 지나가는 것은 읽은
+ * 것이고, 옛 서버가 그 사이 진도를 옮겼으면 기록도 달라져 있다.
+ */
+function liveCorrection(book: Book, today: Day): Correction | undefined {
+  const { correction, currentPage } = book;
+  return correction?.day === today && correction.to === currentPage
+    ? correction
+    : undefined;
+}
+
+/** `page`로 옮기는 것이 마지막에 줄인 것을 되돌리는 일이면 그 줄인 일 */
+function undoOf(book: Book, page: number, today: Day): Correction | undefined {
+  const correction = liveCorrection(book, today);
+  return correction && page >= correction.page ? correction : undefined;
+}
 
 @Injectable()
 export class BooksService {
@@ -20,30 +52,36 @@ export class BooksService {
   ) {}
 
   /**
-   * 등록하면서 '지금 몇 쪽'을 적었으면 그만큼을 오늘 읽은 것으로 남긴다. 한동안
-   * 진도를 옮길 때(`update`)만 기록해서, 등록할 때 적은 쪽수는 그래프 어디에도
-   * 잡히지 않았다 — 독자에게는 분명히 읽은 쪽인데.
+   * 등록하면서 적은 '지금 몇 쪽'은 **시작한 쪽**이다. 200쪽까지 읽던 책을 들였다고 오늘
+   * 200쪽을 읽은 것이 아니라서, 읽은 양에도 읽은 날에도 넣지 않는다.
    */
   async create(readerId: string, dto: CreateBookDto): Promise<BookDocument> {
     assertPageInBook({ pages: dto.pages }, dto.currentPage || undefined);
 
-    const book = await this.books.create({
+    return this.books.create({
       ...dto,
       readerId: new Types.ObjectId(readerId),
-      ...(dto.currentPage ? { lastReadAt: new Date() } : {}),
+      startPage: dto.currentPage ?? 0,
     });
-    await this.reading.record(readerId, String(book._id), dto.currentPage ?? 0);
-    return book;
   }
 
-  list(readerId: string, finished?: boolean): Promise<BookDocument[]> {
+  list(readerId: string, query: ListBooksQuery = {}): Promise<BookDocument[]> {
     const filter: Record<string, unknown> = {
       readerId: new Types.ObjectId(readerId),
     };
-    if (finished !== undefined) {
-      filter.finishedAt = finished ? { $ne: null } : null;
+    if (query.finished !== undefined) {
+      filter.finishedAt = query.finished ? { $ne: null } : null;
     }
-    return this.books.find(filter).sort({ createdAt: -1 }).exec();
+    /** `statusOf`와 같은 규칙 — 다 읽은 날이 있으면 그만 읽은 날은 보지 않는다 */
+    const byStatus = {
+      reading: { finishedAt: null, stoppedAt: null },
+      finished: { finishedAt: { $ne: null } },
+      stopped: { finishedAt: null, stoppedAt: { $ne: null } },
+    };
+    return this.books
+      .find({ $and: [filter, query.status ? byStatus[query.status] : {}] })
+      .sort({ createdAt: -1 })
+      .exec();
   }
 
   async find(readerId: string, id: string): Promise<BookDocument> {
@@ -62,12 +100,78 @@ export class BooksService {
    * 진도를 옮겼는데 마지막으로 읽은 날을 주지 않았으면 오늘로 찍는다 —
    * 방금 읽었다는 뜻이니까.
    */
-  async update(
+  update(
     readerId: string,
     id: string,
     dto: UpdateBookDto,
+    zone: string,
+    now = new Date(),
   ): Promise<BookDocument> {
-    const before = await this.find(readerId, id);
+    const apply = () => this.applyUpdate(readerId, id, dto, zone, now);
+    return dto.currentPage === undefined
+      ? apply()
+      : this.inTurn(readerId, id, apply);
+  }
+
+  /**
+   * 한 책의 진도를 한 번에 하나씩만 고친다.
+   *
+   * 진도와 읽은 양은 다른 컬렉션에 있어 한 번에 바꿀 수 없다. 20쪽과 10쪽이 동시에 오면,
+   * 덜어내는 쪽이 아직 쌓이지 않은 기록을 찾지 못하고 지나가 합이 어긋난다. 단독으로 도는
+   * 몽고에는 트랜잭션이 없어서 책 문서에 잠금을 건다 — 서버가 여럿이어도 차례가 지켜진다.
+   *
+   * **잠금 때문에 저장을 거절하지 않는다.** 오래 기다렸으면 잠금을 넘겨받아 그대로 고친다.
+   * 읽은 양이 어긋날 수 있는 것보다 진도를 못 고치는 것이 나쁘다.
+   */
+  private async inTurn<T>(
+    readerId: string,
+    id: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const mine = { _id: id, readerId: new Types.ObjectId(readerId) };
+    const key = new Types.ObjectId();
+    const giveUpAt = Date.now() + LOCK_WAIT_MS;
+
+    for (;;) {
+      const now = Date.now();
+      const free = { 'progressLock.until': { $not: { $gt: new Date(now) } } };
+      const taken = await this.books.updateOne(
+        now < giveUpAt ? { ...mine, ...free } : mine,
+        { $set: { progressLock: { key, until: new Date(now + LOCK_MS) } } },
+        { timestamps: false },
+      );
+      if (taken.matchedCount) break;
+      /** 기다리는 사이 지워졌거나 처음부터 없는 책이면 404다 */
+      await this.find(readerId, id);
+      await sleep(15 + Math.random() * 25);
+    }
+
+    try {
+      return await work();
+    } finally {
+      /** 풀지 못해도 고친 것은 그대로다 — 잠금은 시간이 지나면 풀린다 */
+      await this.books
+        .updateOne(
+          { ...mine, 'progressLock.key': key },
+          { $unset: { progressLock: 1 } },
+          { timestamps: false },
+        )
+        .catch(() => undefined);
+    }
+  }
+
+  private async applyUpdate(
+    readerId: string,
+    id: string,
+    dto: UpdateBookDto,
+    zone: string,
+    now: Date,
+  ): Promise<BookDocument> {
+    const current = await this.books
+      .findOne({ _id: id, readerId: new Types.ObjectId(readerId) })
+      .select('+correction');
+    if (!current) throw new NotFoundException('그 책을 찾지 못했어요.');
+    const mine = { _id: current._id, readerId: current.readerId };
     /**
      * `pages: null`은 '전체 쪽수를 모른다'로 되돌리는 것이다. 빼고 보내면 '안 고침'이라
      * 둘을 가른다 — 한때 앱이 비운 칸을 빼고 보내서, 쪽수를 지워도 예전 값이 남았다.
@@ -76,45 +180,188 @@ export class BooksService {
     const clearPages = (dto as { pages?: number | null }).pages === null;
     /** 쪽수를 함께 고치는 중이면 새 쪽수로, 지우는 중이면 따지지 않고, 아니면 있던 쪽수로 */
     assertPageInBook(
-      { pages: clearPages ? undefined : (dto.pages ?? before.pages) },
+      { pages: clearPages ? undefined : (dto.pages ?? current.pages) },
       dto.currentPage || undefined,
     );
-    const advanced =
-      dto.currentPage !== undefined ? dto.currentPage - before.currentPage : 0;
+    const page = dto.currentPage;
+    /** 줄인 것을 되돌리는 중이면 줄이기 전의 쪽을 넘은 만큼만 새로 읽은 것이다 */
+    const undo =
+      page === undefined ? undefined : undoOf(current, page, dayIn(now, zone));
+    const forward =
+      page !== undefined && page > (undo?.page ?? current.currentPage);
 
-    const patch: Record<string, unknown> = { ...dto };
+    const set: Record<string, unknown> = { ...dto };
+    const unset: Record<string, 1> = {};
     if (clearPages) {
-      delete patch.pages;
-      patch.$unset = { pages: 1 };
+      delete set.pages;
+      unset.pages = 1;
     }
-    if (advanced > 0 && !dto.lastReadAt) patch.lastReadAt = new Date();
+    if (forward && !dto.lastReadAt) set.lastReadAt = now;
+    /** 그만 읽던 책을 더 읽었으면 다시 읽는 중이고, 다 읽었으면 그만 읽은 책이 아니다 */
+    if (forward || dto.finishedAt) unset.stoppedAt = 1;
+    if (page !== undefined && page > current.currentPage) unset.correction = 1;
+    /**
+     * 시작한 쪽보다 앞으로 고쳤으면 거기서 시작한 것이다. 지금 쪽이 시작한 쪽보다 앞인 책
+     * (옛 서버가 고친 책)은 지금 쪽에서 시작한 것으로 본다. 없는 책(옛 책)에는 만들지 않는다.
+     */
+    if (page !== undefined && current.startPage !== undefined) {
+      set.startPage =
+        undo?.startPage ??
+        Math.min(current.startPage, current.currentPage, page);
+    }
 
-    const book = await this.books.findOneAndUpdate(
-      { _id: id, readerId: new Types.ObjectId(readerId) },
-      patch,
-      { new: true },
+    /** 고치기 **전의** 문서를 받아 그 쪽수와의 차이를 읽은 양으로 센다 */
+    const before = await this.books.findOneAndUpdate(
+      mine,
+      {
+        $set: set,
+        ...(Object.keys(unset).length ? { $unset: unset } : {}),
+      },
+      { returnDocument: 'before', projection: '+correction' },
     );
-    if (!book) throw new NotFoundException('그 책을 찾지 못했어요.');
+    if (!before) throw new NotFoundException('그 책을 찾지 못했어요.');
 
     /** 고정은 한 권뿐 — 이 책을 고정하면 다른 책의 고정을 푼다 */
     if (dto.pinned) {
       await this.books.updateMany(
-        { readerId: new Types.ObjectId(readerId), _id: { $ne: book._id } },
+        { readerId: mine.readerId, _id: { $ne: mine._id } },
         { pinned: false },
       );
     }
 
-    await this.reading.record(readerId, id, advanced);
+    if (page !== undefined)
+      await this.follow(readerId, before, page, zone, now);
+    return this.find(readerId, id);
+  }
+
+  /** 진도가 `page`로 옮겨 간 만큼 읽은 양을 맞춘다. `book`은 옮기기 전의 책이다. */
+  private async follow(
+    readerId: string,
+    book: BookDocument,
+    page: number,
+    zone: string,
+    now: Date,
+  ): Promise<void> {
+    const today = dayIn(now, zone);
+    const undo = undoOf(book, page, today);
+    if (undo) {
+      await this.reading.restore(readerId, book.id, undo.trimmed);
+      await this.reading.record(readerId, book.id, page - undo.page, zone, now);
+      return;
+    }
+    if (page >= book.currentPage) {
+      await this.reading.record(
+        readerId,
+        book.id,
+        page - book.currentPage,
+        zone,
+        now,
+      );
+      return;
+    }
+
+    /** 시작한 쪽 아래로는 덜어낼 것이 없다 — 앱 밖에서 읽었거나 지난번에 읽은 쪽이다 */
+    const start = Math.min(book.startPage ?? 0, book.currentPage);
+    const trimmed = await this.reading.record(
+      readerId,
+      book.id,
+      Math.max(page, start) - book.currentPage,
+      zone,
+      now,
+    );
+    /** 같은 날 잇달아 줄였으면 맨 처음 줄이기 전으로 되돌릴 수 있게 이어 적는다 */
+    const earlier = liveCorrection(book, today);
+    const correction: Correction = {
+      day: today,
+      page: earlier?.page ?? book.currentPage,
+      startPage: earlier
+        ? earlier.startPage
+        : book.startPage === undefined
+          ? undefined
+          : start,
+      to: page,
+      trimmed: [...(earlier?.trimmed ?? []), ...trimmed],
+    };
+    await this.books.updateOne(
+      { _id: book._id, readerId: book.readerId, currentPage: page },
+      { $set: { correction } },
+    );
+  }
+
+  /** 다 읽음. 진도는 옮기지 않는다 — 예전에 다 읽은 책을 꽂을 때 오늘 읽은 쪽이 되면 안 된다. */
+  async finish(readerId: string, id: string): Promise<BookDocument> {
+    const { _id, readerId: owner } = await this.find(readerId, id);
+    await this.books.updateOne(
+      { _id, readerId: owner, finishedAt: null },
+      {
+        $set: { finishedAt: new Date(), pinned: false },
+        $unset: { stoppedAt: 1 },
+      },
+    );
+    return this.find(readerId, id);
+  }
+
+  /** 그만 읽기. 문장도 읽은 기록도 그대로 두고 '읽는 중'에서만 내린다. */
+  async stop(readerId: string, id: string): Promise<BookDocument> {
+    const { _id, readerId: owner } = await this.find(readerId, id);
+    await this.books.updateOne(
+      { _id, readerId: owner, finishedAt: null, stoppedAt: null },
+      { $set: { stoppedAt: new Date(), pinned: false } },
+    );
+    const book = await this.find(readerId, id);
+    if (book.finishedAt) throw new BadRequestException('다 읽은 책이에요.');
     return book;
+  }
+
+  /** 멈춘 자리에서 다시 읽는 중으로 — '다 읽음'이나 '그만 읽기'를 되돌릴 때도 쓴다 */
+  async resume(readerId: string, id: string): Promise<BookDocument> {
+    const { _id, readerId: owner } = await this.find(readerId, id);
+    await this.books.updateOne(
+      { _id, readerId: owner },
+      { $unset: { finishedAt: 1, stoppedAt: 1 } },
+    );
+    return this.find(readerId, id);
+  }
+
+  /**
+   * 다 읽은 책을 처음부터 다시 읽는다. 지난 완독은 `pastReads`로 옮기고, 읽은 쪽 기록은
+   * 건드리지 않는다. 다 읽은 책이 아니면 아무 일도 하지 않는다 — 두 번 눌러도 진도가 또
+   * 0이 되지 않는다.
+   */
+  reread(readerId: string, id: string): Promise<BookDocument> {
+    return this.inTurn(readerId, id, () => this.applyReread(readerId, id));
+  }
+
+  private async applyReread(
+    readerId: string,
+    id: string,
+  ): Promise<BookDocument> {
+    const book = await this.find(readerId, id);
+    if (!book.finishedAt) return book;
+    await this.books.updateOne(
+      { _id: book._id, readerId: book.readerId, finishedAt: book.finishedAt },
+      {
+        $push: {
+          pastReads: { startedAt: book.startedAt, finishedAt: book.finishedAt },
+        },
+        $set: { currentPage: 0, startPage: 0, startedAt: new Date() },
+        $unset: { finishedAt: 1, stoppedAt: 1, correction: 1 },
+      },
+    );
+    return this.find(readerId, id);
   }
 
   /**
    * 책을 지우면 그 책에서 옮겨 적은 문장도 함께 사라진다. 문장이 사라지면
    * 그 문장을 가리키던 만남도 지워야 하고, 만남이 하나도 남지 않은 어휘 항목은
    * 그때 함께 지운다 — 어디서 만났는지 말할 수 없는 항목은 서랍에서 할 말이
-   * 없기 때문이다. 그 책의 읽은 기록(쪽수)도 함께 지운다.
+   * 없기 때문이다. 그 책의 쪽수 기록도 지우지만, 읽은 날은 남는다.
    */
-  async remove(
+  remove(readerId: string, id: string): Promise<{ deletedSentences: number }> {
+    return this.inTurn(readerId, id, () => this.applyRemove(readerId, id));
+  }
+
+  private async applyRemove(
     readerId: string,
     id: string,
   ): Promise<{ deletedSentences: number }> {

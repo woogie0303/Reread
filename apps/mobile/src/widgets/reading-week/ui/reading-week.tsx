@@ -6,7 +6,7 @@ import { AppText, Icon, Tap, emphasis } from '@/shared/ui';
 
 /** 막대가 설 수 있는 높이. 이 안에서 비율만큼 차오른다. */
 const TRACK = 60;
-/** 조금이라도 읽은 날은 이만큼은 보인다 — 1쪽이 0px이면 안 읽은 날과 같아진다 */
+/** 읽은 날은 쪽수가 없어도 이만큼은 보인다 — 0px이면 기록이 없는 날과 같아진다 */
 const MIN_BAR = 6;
 /**
  * 막대 굵기. 칸은 이레를 나눠 가지므로 기기마다 40pt 안팎인데, 그 안에서
@@ -20,14 +20,15 @@ const BAR = 16;
  *
  * 한동안 빈 날을 **가득 찬 빈 캡슐**로 그렸는데, 기록이 없는 주에는 커다란
  * 빈 통 일곱 개가 판을 차지해서 차트가 고장난 것처럼 보였다. 지금은 반대다 —
- * 읽은 날만 막대가 서고, 안 읽은 날은 바닥에 점 하나로 남는다. 아무것도 안
+ * 읽은 날만 막대가 서고, 기록이 없는 날은 바닥에 점 하나로 남는다. 아무것도 안
  * 읽은 주는 조용한 밑줄 하나로 보이는 것이 맞다.
  *
  * 오늘 막대에 따로 색을 주지 않는다 — 아직 읽지 않았으면 다른 빈 날과 똑같이
  * 비어 있는 게 맞다. 오늘이라는 사실은 라벨만 말한다.
  *
  * 막대 높이는 **그 주에 가장 많이 읽은 날에 대한 비율**이라 절대량을 말하지
- * 못한다. 그래서 합계 쪽수는 위에 글로 적는다.
+ * 못한다. 그래서 읽은 날 수와 합계 쪽수는 위에 글로 적는다. 연속 일수는 세지 않는다 —
+ * 하루 빠졌다고 0으로 돌아가는 숫자는 다시 펴는 일을 어렵게 한다.
  *
  * `onPress`를 주면 판 전체가 눌린다 — 읽기 기록(꾸준함·장르·읽은 날)으로 넘어가는 문이다.
  * 이레는 '요즘 읽고 있나'를, 그 문 너머는 '무엇을 즐겨 읽나'를 말해서 서로
@@ -61,13 +62,8 @@ export function ReadingWeekChart({
 
       {read ? (
         <AppText style={styles.summary}>
-          {week.pages}쪽 읽었어요
-          {week.streak > 0 ? (
-            <AppText style={emphasis(color.primary)}>
-              {' '}
-              · 연속 {week.streak}일
-            </AppText>
-          ) : null}
+          <AppText style={emphasis(color.primary)}>{week.days}일</AppText>
+          {week.pages > 0 ? ` 동안 ${week.pages}쪽 읽었어요` : ' 읽었어요'}
         </AppText>
       ) : (
         /* 0을 굵게 적어 봐야 못 읽은 것을 크게 말할 뿐이다 */
@@ -79,14 +75,14 @@ export function ReadingWeekChart({
         accessibilityRole="image"
         accessibilityLabel={
           read
-            ? `이번 주 ${week.pages}쪽 읽었어요${week.streak > 0 ? `, 연속 ${week.streak}일` : ''}`
+            ? `이번 주 ${week.days}일 읽었어요${week.pages > 0 ? `, ${week.pages}쪽` : ''}`
             : '이번 주에는 아직 읽은 기록이 없어요'
         }
       >
         {week.bars.map((bar, i) => (
           <View key={i} style={styles.column}>
             <View style={styles.track}>
-              {bar.amount > 0 ? (
+              {bar.read ? (
                 <View
                   style={[
                     styles.bar,
@@ -136,7 +132,7 @@ const styles = StyleSheet.create({
   /** 막대는 바닥에서 차오른다 */
   track: { height: TRACK, justifyContent: 'flex-end', alignItems: 'center' },
   bar: { width: BAR, borderRadius: BAR / 2, backgroundColor: color.primary },
-  /** 안 읽은 날 — 빈 통이 아니라 바닥의 점 하나 */
+  /** 기록이 없는 날 — 빈 통이 아니라 바닥의 점 하나 */
   none: {
     width: BAR,
     height: 3,

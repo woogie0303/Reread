@@ -12,6 +12,7 @@ import {
 } from '../auth/schemas/refresh-token.schema';
 import { Book, BookSchema } from '../books/book.schema';
 import { LexicalItem, LexicalItemSchema } from '../items/lexical-item.schema';
+import { ReadingDay, ReadingDaySchema } from '../reading/reading-day.schema';
 import { ReadingLog, ReadingLogSchema } from '../reading/reading-log.schema';
 import { Retell, RetellSchema } from '../retells/retell.schema';
 import { Sentence, SentenceSchema } from '../sentences/sentence.schema';
@@ -31,6 +32,7 @@ import { ReadersService } from './readers.service';
       { name: Ask.name, schema: AskSchema },
       { name: Retell.name, schema: RetellSchema },
       { name: ReadingLog.name, schema: ReadingLogSchema },
+      { name: ReadingDay.name, schema: ReadingDaySchema },
       { name: RefreshToken.name, schema: RefreshTokenSchema },
       { name: OAuthTicket.name, schema: OAuthTicketSchema },
     ]),

@@ -11,6 +11,7 @@ import { assertPageInBook } from '../common/page-in-book';
 import { Book } from '../books/book.schema';
 import { LexicalItem } from '../items/lexical-item.schema';
 import { Reader } from '../readers/reader.schema';
+import { ReadingService } from '../reading/reading.service';
 import { Sentence, type SentenceDocument } from './sentence.schema';
 import type {
   CreateSentenceDto,
@@ -34,11 +35,13 @@ export class SentencesService {
     @InjectModel(Ask.name) private readonly asks: Model<Ask>,
     @InjectModel(Reader.name) private readonly readers: Model<Reader>,
     private readonly config: ConfigService,
+    private readonly reading: ReadingService,
   ) {}
 
   async create(
     readerId: string,
     dto: CreateSentenceDto,
+    zone: string,
   ): Promise<SentenceDocument> {
     const owner = new Types.ObjectId(readerId);
     const book = await this.books.findOne({ _id: dto.bookId, readerId: owner });
@@ -46,11 +49,13 @@ export class SentencesService {
     assertPageInBook(book, dto.page);
     await this.assertRoomForAnonymous(owner);
 
-    return this.sentences.create({
+    const sentence = await this.sentences.create({
       ...dto,
       bookId: new Types.ObjectId(dto.bookId),
       readerId: owner,
     });
+    await this.reading.markSentence(readerId, zone);
+    return sentence;
   }
 
   /**

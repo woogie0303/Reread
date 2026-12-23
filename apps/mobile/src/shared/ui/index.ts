@@ -26,6 +26,7 @@ export { PageInput } from './page-input';
 export { PageThumb } from './page-thumb';
 export { ProgressBar } from './progress-bar';
 export { EmptyState } from './empty-state';
+export { LoadFailed } from './load-failed';
 export { Mark, MARK_NAMES, type MarkName } from './marks';
 export { HeaderAction, ScreenHeader } from './screen-header';
 export { SearchField } from './search-field';

@@ -12,6 +12,7 @@ import {
 import { CurrentReader } from '../common/current-reader.decorator';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { ObjectIdPipe } from '../common/object-id.pipe';
+import { TimeZone } from '../common/time-zone';
 import {
   CreateSentenceDto,
   CreateThoughtDto,
@@ -26,8 +27,12 @@ export class SentencesController {
   constructor(private readonly sentences: SentencesService) {}
 
   @Post()
-  create(@CurrentReader() readerId: string, @Body() dto: CreateSentenceDto) {
-    return this.sentences.create(readerId, dto);
+  create(
+    @CurrentReader() readerId: string,
+    @Body() dto: CreateSentenceDto,
+    @TimeZone() zone: string,
+  ) {
+    return this.sentences.create(readerId, dto, zone);
   }
 
   @Get()

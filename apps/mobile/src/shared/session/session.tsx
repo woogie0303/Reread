@@ -5,10 +5,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { ReactNode } from 'react';
-import { api, Unauthenticated } from '@/shared/api/client';
+import { AppState } from 'react-native';
+import { api, isUnreachable, Unauthenticated } from '@/shared/api/client';
 import { clearReminder } from '@/shared/notifications/reminder';
 import { clearTokens, readTokens, saveTokens } from '@/shared/api/tokens';
 import type {
@@ -27,7 +29,13 @@ import {
   signInWith,
 } from './oauth';
 
-type Status = 'loading' | 'in' | 'out';
+/** offline — 들어갈 사람은 있는데(또는 새로 들일 텐데) 서버에 닿지 못했다 */
+type Status = 'loading' | 'in' | 'out' | 'offline';
+
+/** 문 앞에서 이만큼만 기다린다 — 끝없이 기다리면 스플래시에 갇힌다 */
+const OPEN_TIMEOUT = 10_000;
+/** 끊긴 동안 스스로 다시 물어보는 간격 */
+const RETRY_EVERY = 10_000;
 
 type Session = {
   status: Status;
@@ -39,6 +47,8 @@ type Session = {
    * 안내는 이때만 고른다. 이미 쓰던 독자가 업데이트했다고 안내를 내밀면 방해가 된다.
    */
   fresh: boolean;
+  /** 서버에 닿지 못했을 때 처음부터 다시 들어가 본다 */
+  retry: () => Promise<void>;
   signIn: (provider: ProviderName) => Promise<void>;
   reviewSignIn: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -80,8 +90,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
        * 화면에 그대로 남는다 — 서버는 매번 옳게 답해도 화면이 그걸 무시하고
        * 캐시부터 보여주기 때문이다. 익명에서 로그인으로 넘어갈 때도 비운다 —
        * 합쳐진 기록을 서버에서 다시 받아야 한다.
+       *
+       * `clear`가 아니라 `resetQueries`다 — 문이 열리기 전에 이미 떠서 실패한 화면(홈)도
+       * 새 토큰으로 다시 물어야 '불러오지 못했어요'에 멈춰 있지 않는다.
        */
-      queryClient.clear();
+      void queryClient.resetQueries();
       setReader(result.reader);
       setProblem(null);
       setStatus('in');
@@ -93,24 +106,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setProblem(
       error instanceof Error ? error.message : '잠시 후 다시 시도해 주세요.',
     );
-    setStatus('out');
+    setStatus(isUnreachable(error) ? 'offline' : 'out');
   }, []);
 
   /**
    * 들어갈 길을 고른다. 저장된 토큰이 있으면 그걸로 먼저 들어가고, 죽었으면 지운다.
-   * 서버에 닿지 못한 것뿐이면 토큰을 지킨다. `anonymous`일 때만 익명으로 들어간다.
+   * 서버에 닿지 못한 것뿐이면 토큰을 지키고 새 독자도 만들지 않는다. `anonymous`일 때만 익명으로 들어간다.
    */
   const open = useCallback(
     async (anonymous: boolean) => {
       const stored = await readTokens();
       if (stored) {
         try {
-          setReader(await api<ReaderView>('/auth/me'));
+          setReader(
+            await api<ReaderView>('/auth/me', { timeoutMs: OPEN_TIMEOUT }),
+          );
           setProblem(null);
+          /** 끊긴 동안 실패한 화면들이 다시 묻게 한다 */
+          void queryClient.resetQueries({
+            predicate: (query) => query.state.status === 'error',
+          });
           setStatus('in');
           return;
         } catch (error) {
-          /** 서버에 닿지 못한 것뿐이면 토큰을 지키고 로그인 화면에서 이유를 보인다 */
+          /** 토큰이 죽었다는 답이 아니면 지우지 않는다 */
           if (!(error instanceof Unauthenticated)) {
             fail(error);
             return;
@@ -130,29 +149,56 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         fail(error);
       }
     },
-    [enter, fail],
+    [enter, fail, queryClient],
   );
 
+  const opening = useRef<Promise<void> | null>(null);
+  /**
+   * 앱을 열 때와 다시 시도할 때 같은 길로 들어간다. 한 번에 하나만 돈다 — 버튼과 자동
+   * 재시도가 겹치면 익명 독자가 둘 생길 수 있다.
+   */
+  const start = useCallback(() => {
+    opening.current ??= (async () => {
+      try {
+        /**
+         * 상태가 'loading'을 벗어나기 전에 정한다 — 문(`Gate`)이 그 순간 안내를 띄울지
+         * 고르는데, 그때 이 값이 아직 없으면 처음 온 기기에서 안내를 건너뛴다.
+         */
+        const [stored, last] = await Promise.all([
+          readTokens(),
+          readLastProvider(),
+        ]);
+        setFresh(!stored);
+        /** 이 기기에서 로그인한 적이 있으면 익명으로 들이지 않고 로그인 화면을 보인다 */
+        await open(!last);
+      } catch (error) {
+        fail(error);
+      }
+    })().finally(() => {
+      opening.current = null;
+    });
+    return opening.current;
+  }, [open, fail]);
+
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      /**
-       * 상태가 'loading'을 벗어나기 전에 정한다 — 문(`Gate`)이 그 순간 안내를 띄울지
-       * 고르는데, 그때 이 값이 아직 없으면 처음 온 기기에서 안내를 건너뛴다.
-       */
-      const [stored, last] = await Promise.all([
-        readTokens(),
-        readLastProvider(),
-      ]);
-      if (!alive) return;
-      setFresh(!stored);
-      /** 이 기기에서 로그인한 적이 있으면 익명으로 들이지 않고 로그인 화면을 보인다 */
-      await open(!last);
-    })();
+    void start();
+  }, [start]);
+
+  /**
+   * 서버가 돌아오면 앱을 껐다 켜지 않아도 이어지게 한다. 저장된 독자가 있을 때만 저절로
+   * 다시 묻는다 — 처음 온 기기가 되풀이하면 답을 못 받은 요청마다 익명 독자가 생긴다.
+   */
+  useEffect(() => {
+    if (status !== 'offline' || fresh) return;
+    const timer = setInterval(start, RETRY_EVERY);
+    const app = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void start();
+    });
     return () => {
-      alive = false;
+      clearInterval(timer);
+      app.remove();
     };
-  }, [open]);
+  }, [status, fresh, start]);
 
   const value = useMemo<Session>(
     () => ({
@@ -160,6 +206,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reader,
       problem,
       fresh,
+      retry: start,
       signIn: async (provider) => {
         await enter(await signInWith(provider));
         await saveLastProvider(provider);
@@ -197,7 +244,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await open(true);
       },
     }),
-    [status, reader, problem, fresh, enter, open, queryClient],
+    [status, reader, problem, fresh, start, enter, open, queryClient],
   );
 
   return (

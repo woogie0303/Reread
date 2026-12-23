@@ -140,6 +140,23 @@ shared/       토큰 · 타입 램프 · 아이콘 · API 클라이언트 · 조
   제일 큰 일이다 — `modules/page-reader`와 같은 모양으로 ML Kit(`TextRecognition`의
   `Text.TextBlock.lines[].elements[].boundingBox`) 쪽을 채워야 사진으로 짚는다.
 
+## 읽기 기록과 책의 상태 (ADR-0006, 1단계)
+
+용어는 `CONTEXT.md`의 _Coming back to the book_을 따른다 — 읽은 날 · 다 읽음 · 그만 읽기.
+
+- **읽은 날은 쪽수로 세지 않는다.** `read`로 센다. 쪽수가 0이어도 '오늘 조금 읽었어요'나 문장으로
+  남은 날이 있다. `read`가 거짓인 날은 '안 읽은 날'이 아니라 **기록이 없는 날**이다. 연속 일수는
+  어디에도 보이지 않는다.
+- **날짜는 서버의 `day`('YYYY-MM-DD')를 `dateOfDay`로 푼다.** `new Date('2026-12-22')`는 UTC 0시라
+  미국에서 하루 밀린다. 모든 요청이 `X-Time-Zone`을 붙인다(`shared/api/client.ts`).
+- **쪽수를 줄이는 것은 오타 수정이다.** 다시 읽기는 책 화면 ⋮의 '처음부터 다시 읽기'로만 한다.
+- **쪽수를 하나도 모르는 책에도 기록할 자리가 선다**(`BookHero`의 '읽은 쪽 기록하기').
+- 홈에는 읽는 중인 책만 선다. 다 읽은 책과 그만 읽은 책은 마이 탭 → 책장(`app/bookshelf`)에서 찾는다.
+- **저장 버튼은 `useSubmitLock`으로 잠근다.** `loading`은 다음 그리기에서야 막아서 빠른 두 번 누름이
+  통과한다. 화면을 떠나는 저장은 성공해도 풀지 않는다.
+- 문장을 담으며 보내는 진도는 화면이 떠난 뒤에 실패할 수 있다. 그래서 `usePatchProgress`의
+  `onError`는 `mutate`가 아니라 훅에 넘기고, 토스트로 알린다.
+
 ## 지켜야 할 것
 
 - **예외는 소셜 로그인 버튼 하나다.** 카카오 노랑·네이버 초록·구글 네 색·Apple
@@ -233,6 +250,17 @@ Apple 로그인 권한(`com.apple.developer.applesignin`)은 늘 들어간다 �
   만들기 → ID를 `eas.json`의 production env에 넣는다(`EXPO_PUBLIC_ADMOB_IOS_APP_ID`,
   `EXPO_PUBLIC_ADMOB_REWARDED_ID`). AdMob이 확인하는 `app-ads.txt`는 `site/app-ads.txt`다. 개인정보처리방침에
   광고 SDK가 쓰는 정보를 적고, App Store Connect의 개인정보 항목에도 맞춰 답한다.
+
+## 서버에 닿지 못했을 때
+
+- **실패와 빈 상태를 섞지 않는다.** 못 받은 자리는 `LoadFailed`(다시 시도 버튼), 정말 없는 자리는
+  `EmptyState`다. `data = []`로 받으면 실패가 '아직 없어요'로 보인다 — 담아둔 기록이 사라진 줄 안다.
+  다시 하면 될 실패인지는 `isUnreachable`(연결 실패·429·5xx)이 가른다. 404는 '찾지 못했어요'다.
+- **켤 때 닿지 못하면 로그인 화면이 아니라 `ConnectionLost`가 덮는다**(세션의 `offline`). 저장된
+  독자가 있으면 10초마다, 앱으로 돌아올 때마다 스스로 다시 묻는다. 처음 온 기기는 버튼으로만 다시
+  한다 — 저절로 되풀이하면 답을 못 받은 요청마다 익명 독자가 생긴다.
+- **토큰은 서버가 죽었다고 답할 때만 지운다.** 재발급이 429·5xx로 막힌 것으로 지우면 익명 독자는
+  기록에 닿을 길을 잃는다.
 
 ## 오래 걸리는 묻기와 오류 수집
 

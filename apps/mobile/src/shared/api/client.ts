@@ -49,6 +49,15 @@ export class Unauthenticated extends ApiError {
   }
 }
 
+/**
+ * 서버에 닿지 못했거나 서버가 잠깐 답하지 못했다 — 다시 하면 될 수 있다. 토큰이 죽었거나
+ * 찾는 것이 없다는 답(4xx)과 가른다. 이걸 섞으면 끊긴 동안 멀쩡한 기록을 없다고 말한다.
+ */
+export function isUnreachable(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  return error.status === 0 || error.status === 429 || error.status >= 500;
+}
+
 type Options = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -67,6 +76,18 @@ type Options = {
   timeoutMs?: number;
 };
 
+/**
+ * 읽은 날은 독자가 있는 곳의 날짜로 센다 — 서버는 이 값 없이는 '오늘'이 며칠인지 모른다.
+ * 여행 중에 바뀔 수 있어서 한 번 읽어 두지 않고 요청마다 묻는다.
+ */
+function timeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
 let refreshing: Promise<string | null> | null = null;
 
 /**
@@ -83,13 +104,27 @@ async function refresh(): Promise<string | null> {
     const stored = await readTokens();
     if (!stored) return null;
 
-    const response = await fetch(`${baseUrl()}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: stored.refresh }),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${baseUrl()}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: stored.refresh }),
+      });
+    } catch {
+      throw new NetworkError('인터넷 연결을 확인해주세요', false);
+    }
 
     if (!response.ok) {
+      const failure = new ApiError(
+        response.status,
+        await readMessage(response),
+      );
+      /**
+       * 서버가 잠깐 막힌 것(배포 중 502, 요청이 몰린 429)으로 토큰을 지우지 않는다 —
+       * 익명 독자는 토큰이 기록에 닿는 유일한 길이라, 지우면 기록을 잃는다.
+       */
+      if (isUnreachable(failure)) throw failure;
       await clearTokens();
       return null;
     }
@@ -110,6 +145,8 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     if (options.body !== undefined)
       headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
+    const zone = timeZone();
+    if (zone) headers['X-Time-Zone'] = zone;
 
     const controller = new AbortController();
     const timer = options.timeoutMs
@@ -128,10 +165,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       if (controller.signal.aborted) {
         throw new NetworkError('답이 너무 늦어지고 있어요.', true);
       }
-      throw new NetworkError(
-        '인터넷 연결을 확인해주세요',
-        false,
-      );
+      throw new NetworkError('인터넷 연결을 확인해주세요', false);
     } finally {
       if (timer) clearTimeout(timer);
     }

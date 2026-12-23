@@ -14,11 +14,13 @@ import {
   useGetItems,
   usePostRemoveEncounters,
 } from '@/entities/lexical-item/api/item.api';
+import { isUnreachable } from '@/shared/api/client';
 import { color, gutter, type } from '@/shared/config';
 import {
   ActionButton,
   AppText,
   DisclosureRow,
+  LoadFailed,
   MoreIcon,
   OptionSheet,
   ScreenHeader,
@@ -40,7 +42,7 @@ export default function ItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { data: detail, isPending, error } = useGetItem(id);
+  const { data: detail, isPending, error, refetch } = useGetItem(id);
   /** 헷갈리는 짝은 표제형 하나만 있으면 되므로 따로 한 번 더 물어본다 */
   const { data: twin } = useGetItem(detail?.item.confusedWith?.itemId);
   const { data: items = [] } = useGetItems();
@@ -200,6 +202,8 @@ export default function ItemScreen() {
                 : undefined
             }
           />
+        ) : isUnreachable(error) ? (
+          <LoadFailed error={error} onRetry={refetch} />
         ) : (
           <AppText style={styles.missing}>
             {error?.message ?? '담아둔 표현을 찾지 못했어요.'}

@@ -7,7 +7,7 @@ import { useGetBookSentenceFeed } from '@/entities/sentence/api/feed.api';
 import { useGetLikedSentences } from '@/entities/sentence/api/sentence.api';
 import { SentenceCard } from '@/entities/sentence/ui/sentence-card';
 import { color } from '@/shared/config';
-import { EmptyState } from '@/shared/ui';
+import { EmptyState, LoadFailed } from '@/shared/ui';
 import { BookHero } from '@/widgets/book-hero/ui/book-hero';
 import { BookPrimer } from '@/widgets/book-primer/ui/book-primer';
 import { SentenceShelf } from '@/widgets/sentence-shelf/ui/sentence-shelf';
@@ -43,11 +43,10 @@ export function BookDetail({
   onPressProgress?: () => void;
 }) {
   const [tab, setTab] = useState<BookTab>(initialTab ?? 'items');
-  const { rows: claimed, isPending: claimedPending } = useGetBookSentenceFeed(
-    book.id,
-  );
-  const { data: sentences = [] } = useGetLikedSentences(book.id);
-  const liked = sentences.map((sentence) => ({
+  const claims = useGetBookSentenceFeed(book.id);
+  const claimed = claims.rows;
+  const likes = useGetLikedSentences(book.id);
+  const liked = (likes.data ?? []).map((sentence) => ({
     id: sentence._id,
     text: sentence.text,
     page: sentence.page,
@@ -82,8 +81,10 @@ export function BookDetail({
         />
 
         {tab === 'items' ? (
-          claimedPending ? (
+          claims.isPending ? (
             <ActivityIndicator color={color.text.assistive} />
+          ) : claims.error ? (
+            <LoadFailed compact error={claims.error} onRetry={claims.retry} />
           ) : claimed.length ? (
             <View style={styles.list}>
               {claimed.map((row) => (
@@ -104,6 +105,10 @@ export function BookDetail({
               body="막힌 문장을 물어보고 고른 표현이 여기 모여요."
             />
           )
+        ) : likes.isPending ? (
+          <ActivityIndicator color={color.text.assistive} />
+        ) : !likes.data ? (
+          <LoadFailed compact error={likes.error} onRetry={likes.refetch} />
         ) : liked.length ? (
           <SentenceShelf
             sentences={liked}

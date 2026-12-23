@@ -116,7 +116,7 @@ Attach Authorization: Bearer {accessToken}
   ↓
 If 401 (expired)
   → POST /auth/refresh { refreshToken }
-  → server issues new pair, revokes old refresh token
+  → server issues new pair; the old refresh token stays valid until the new one is first used
   → retry original request
   ↓
 If refresh also 401
@@ -126,7 +126,7 @@ If refresh also 401
 ```
 
 Refresh tokens are stored hashed. Reuse of a revoked token (replay) triggers
-revocation of all sessions for that user.
+revocation of all sessions for that user. See "Refresh tokens" in `backend.md`.
 
 ---
 

@@ -31,5 +31,6 @@ export function draftBook(title: string, author: string, pages?: number): Book {
     author: author.trim() || '지은이',
     pages: pages ?? 0,
     spine: spineFor(title),
+    status: 'reading',
   };
 }

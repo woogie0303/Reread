@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCreateBook } from '@/entities/book/api/book.api';
 import type { Genre } from '@/shared/api/types';
 import { color, gutter } from '@/shared/config';
+import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import { ActionButton, ScreenHeader } from '@/shared/ui';
 import { BookAdd, type BookDraft } from '@/widgets/book-add/ui/book-add';
 
@@ -52,6 +53,7 @@ export default function BookAddScreen() {
     genre: params.genre,
   });
   const create = useCreateBook();
+  const lock = useSubmitLock();
 
   /**
    * 제목·지은이·장르만 있으면 시작할 수 있다. 전체 쪽수는 모를 수 있다 — 전자책이나
@@ -67,7 +69,7 @@ export default function BookAddScreen() {
     Boolean(draft.genre);
 
   const save = async () => {
-    if (!ready) return;
+    if (!ready || !lock.take()) return;
     try {
       const book = await create.mutateAsync({
         title: draft.title.trim(),
@@ -80,6 +82,7 @@ export default function BookAddScreen() {
       /** 등록하고 나면 그 책으로 들어간다 — 담기 시작하는 자리가 거기다 */
       router.replace({ pathname: '/book/[id]', params: { id: book._id } });
     } catch (error) {
+      lock.release();
       Alert.alert(
         '책을 들이지 못했어요',
         error instanceof Error ? error.message : '',

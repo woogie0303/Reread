@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module';
 import { Book, BookSchema } from '../books/book.schema';
 import { ItemsModule } from '../items/items.module';
 import { Reader, ReaderSchema } from '../readers/reader.schema';
+import { ReadingModule } from '../reading/reading.module';
 import { Sentence, SentenceSchema } from '../sentences/sentence.schema';
 import { Ask, AskSchema } from './ask.schema';
 import { AsksController } from './asks.controller';
@@ -21,6 +22,7 @@ import { createAskModel } from './model/model.factory';
       { name: Reader.name, schema: ReaderSchema },
     ]),
     AuthModule,
+    ReadingModule,
     ItemsModule,
   ],
   controllers: [AsksController],
