@@ -3,7 +3,7 @@ import { StyleSheet, Switch, View } from 'react-native';
 
 import { color, type } from '@/shared/config';
 import type { ReminderTime } from '@/shared/notifications/reminder';
-import { ActionButton, AltPanel, AppText, OptionSheet, Tap } from '@/shared/ui';
+import { ActionButton, AppText, Keepsake, OptionSheet, Tap } from '@/shared/ui';
 import { useReminderSetting } from '../model/use-reminder';
 import { TimeWheel, formatReminderTime } from './time-wheel';
 
@@ -26,39 +26,33 @@ export function ReminderSettings() {
   };
 
   return (
-    <AltPanel style={styles.panel}>
-      <View style={styles.head}>
-        <View style={styles.text}>
-          <AppText style={styles.title}>복습 알림</AppText>
-          <AppText style={styles.body}>
-            하루에 한 번, 다시 볼 표현을 알려드려요.
-          </AppText>
-        </View>
+    <View>
+      <View style={styles.row}>
+        <Keepsake name="lamp" />
+        <AppText style={styles.title}>복습 알림</AppText>
+        {setting.enabled ? (
+          <Tap
+            onPress={open}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`알림 시각 ${formatReminderTime(setting)}`}
+            accessibilityHint="눌러서 시각 바꾸기"
+            style={styles.time}
+          >
+            <AppText style={styles.timeLabel}>
+              {formatReminderTime(setting)}
+            </AppText>
+          </Tap>
+        ) : null}
         <Switch
           value={setting.enabled}
           disabled={!ready}
           onValueChange={toggle}
-          trackColor={{ true: color.primary, false: color.border.strong }}
+          trackColor={{ true: color.read.fill, false: color.border.strong }}
           accessibilityLabel="복습 알림"
+          style={styles.switch}
         />
       </View>
-
-      {setting.enabled ? (
-        <Tap
-          onPress={open}
-          accessibilityRole="button"
-          accessibilityLabel={`알림 시각 ${formatReminderTime(setting)}`}
-          accessibilityHint="눌러서 시각 바꾸기"
-          style={styles.timeRow}
-        >
-          <AppText style={styles.timeTitle}>알림 시각</AppText>
-          <View style={styles.timePill}>
-            <AppText style={styles.timeValue}>
-              {formatReminderTime(setting)}
-            </AppText>
-          </View>
-        </Tap>
-      ) : null}
 
       {setting.enabled && !hasItems ? (
         <AppText style={styles.note}>
@@ -77,35 +71,32 @@ export function ReminderSettings() {
           }}
         />
       </OptionSheet>
-    </AltPanel>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 18, gap: 14 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  text: { flex: 1, gap: 3 },
-  title: { ...type.label1, fontWeight: '700', color: color.text.primary },
-  body: { ...type.caption1, lineHeight: 17, color: color.text.meta },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  title: {
+    ...type.body2,
+    flex: 1,
+    fontWeight: '600',
+    color: color.text.primary,
   },
-  timeTitle: { ...type.label2, fontWeight: '600', color: color.text.secondary },
-  /** 눌리는 값이라는 것을 알약으로 말한다 — 앱의 칩과 같은 모양 */
-  timePill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
+  /** iOS의 스위치는 스스로 줄의 위에 붙는다 */
+  switch: { alignSelf: 'center' },
+  time: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 13,
     backgroundColor: color.primaryTint,
   },
-  timeValue: { ...type.label1, fontWeight: '700', color: color.primary },
+  timeLabel: { ...type.label2, fontWeight: '700', color: color.primaryText },
   sheetTitle: {
     ...type.body2,
     fontWeight: '700',
     color: color.text.primary,
     textAlign: 'center',
   },
-  note: { ...type.caption1, color: color.text.meta },
+  note: { ...type.label2, color: color.text.secondary, paddingBottom: 12 },
 });

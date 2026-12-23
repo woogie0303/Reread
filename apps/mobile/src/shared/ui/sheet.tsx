@@ -29,6 +29,7 @@ export function SheetPanel({ children }: { children: ReactNode }) {
       exiting={SlideOutDown.duration(160)}
       style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}
     >
+      <View style={styles.grip} />
       <View style={styles.options}>{children}</View>
     </Animated.View>
   );
@@ -96,10 +97,17 @@ const styles = StyleSheet.create({
   /** 높이를 주지 않는다 — 안에 든 것만큼만 쓴다 */
   sheet: {
     backgroundColor: color.surface.base,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 14,
-    gap: 12,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    paddingTop: 10,
+    gap: 8,
   },
-  options: { paddingHorizontal: gutter, gap: 10 },
+  grip: {
+    alignSelf: 'center',
+    width: 44,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: color.surface.edge,
+  },
+  options: { paddingHorizontal: gutter, gap: 2 },
 });

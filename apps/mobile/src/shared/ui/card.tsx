@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { color, shadow } from '@/shared/config';
+import { cardSurface, color } from '@/shared/config';
 
 /**
- * 흰 카드. 테두리는 실선이 아니라 머리카락 굵기의 안쪽 선이다 —
- * Wanted의 카드는 선보다 그림자로 떠 있다.
+ * 흰 카드. 떠 있지 않고 놓여 있다 — 아래에 책 한 권만큼의
+ * 두께가 보인다.
  */
 export function Card({
   children,
@@ -29,13 +29,7 @@ export function AltPanel({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: color.surface.card,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border.subtle,
-    ...shadow.card,
-  },
+  card: cardSurface,
   alt: {
     backgroundColor: color.surface.alt,
     borderRadius: 18,

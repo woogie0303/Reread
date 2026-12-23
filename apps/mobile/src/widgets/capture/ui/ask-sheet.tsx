@@ -20,14 +20,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { color, gutter, type } from '@/shared/config';
-import {
-  ActionButton,
-  AppText,
-  HeartIcon,
-  PageIcon,
-  PageInput,
-} from '@/shared/ui';
+import { cardSurface, color, gutter, type } from '@/shared/config';
+import { ActionButton, AppText, HeartIcon, PageInput } from '@/shared/ui';
 import { AskSentence, type SheetSentence } from './ask-sentence';
 
 /** 이만큼 넘게 끌어내리면 닫는다 — 원래 높이에 대한 비율 */
@@ -68,14 +62,13 @@ function useKeyboardHeight() {
 }
 
 /**
- * 고른 표현이 든 문장들이 올라오는 시트. 사진 아래 배지를 누르면 열린다. 여기서는
+ * 고른 표현이 든 문장들이 올라오는 시트. 사진 아래 버튼을 누르면 열린다. 여기서는
  * **물을지, 그냥 마음에 든 문장으로 둘지**만 고른다 — 고른 뒤 그 문장들이 사는 곳으로
  * 옮기는 일은 부르는 쪽(`app/scan.tsx`)이 한다.
  *
  * - **문장마다 카드 하나**(`AskSentence`). 글의 단어를 눌러 고르고, '글자 고치기'로
  *   틀린 글자를 고친다. 아래에 고른 표현이 칩으로 선다.
- * - **여러 문장을 한 번에 묻고, 이번 달 질문은 한 번만 쓴다.** 그래서 버튼 위에
- *   '질문 1번'을 미리 말한다.
+ * - **여러 문장을 한 번에 묻고, 이번 달 질문은 한 번만 쓴다.**
  * - **쪽수는 하나.** 사진 한 장이 한 쪽이다. 꼭, 그 책 안에서 — 나중에 이 문장을
  *   다시 찾을 때 붙잡을 곳이 쪽수뿐이고 진도도 그만큼 옮겨진다.
  * - **손잡이로 높이를 바꾼다.** 끌어올리면 화면 위까지 자라고, 원래 높이의
@@ -92,7 +85,6 @@ export function AskSheet({
   page,
   onChangePage,
   maxPage,
-  quotaLeft,
   asking,
   keeping,
   onAsk,
@@ -109,7 +101,6 @@ export function AskSheet({
   onChangePage: (next: string) => void;
   /** 책의 마지막 쪽. 모르면 없다. */
   maxPage?: number;
-  quotaLeft: number;
   asking?: boolean;
   keeping?: boolean;
   onAsk: () => void;
@@ -276,7 +267,6 @@ export function AskSheet({
           <>
             <View style={styles.pageArea}>
               <View style={styles.pageRow}>
-                <PageIcon size={17} color={color.text.meta} />
                 <AppText style={styles.pageLabel}>몇 쪽이에요?</AppText>
                 <View
                   style={[styles.pageBox, tooFar ? styles.pageBoxWarn : null]}
@@ -310,7 +300,6 @@ export function AskSheet({
                       ? `${sentences.length}문장 물어보기`
                       : '이 문장 물어보기'
                   }
-                  variant={quotaLeft > 0 ? 'primary' : 'ink'}
                   loading={asking}
                   disabled={keeping || !askable}
                   onPress={onAsk}
@@ -322,7 +311,7 @@ export function AskSheet({
                       ? '그냥 마음에 든 문장들이에요'
                       : '그냥 마음에 든 문장이에요'
                   }
-                  icon={<HeartIcon size={22} color={color.primary} />}
+                  icon={<HeartIcon size={22} filled color={color.heart} />}
                   iconOnly
                   variant="subtle"
                   loading={keeping}
@@ -348,8 +337,8 @@ const styles = StyleSheet.create({
     bottom: 0,
     maxHeight: '72%',
     backgroundColor: color.surface.base,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
     gap: 10,
     overflow: 'hidden',
   },
@@ -357,29 +346,36 @@ const styles = StyleSheet.create({
   unbounded: { maxHeight: '100%' },
   handle: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
   grip: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: color.fill.bold,
+    width: 44,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: color.surface.edge,
   },
 
   scroll: { flexGrow: 0 },
   /** 자란 시트에서는 남는 높이를 글이 다 쓴다 — 버튼은 맨 아래에 붙는다 */
   scrollGrow: { flex: 1 },
-  body: { paddingHorizontal: gutter, paddingBottom: 6, gap: 12 },
+  body: { paddingHorizontal: gutter, paddingBottom: 8, gap: 16 },
 
   pageArea: { gap: 8 },
   pageRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pageLabel: { flex: 1, ...type.label2, color: color.text.secondary },
-  pageBox: {
-    height: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    borderRadius: 11,
-    backgroundColor: color.primaryTint,
+  pageLabel: {
+    flex: 1,
+    ...type.body2,
+    fontWeight: '600',
+    color: color.text.primary,
   },
-  pageBoxWarn: { backgroundColor: color.fill.default },
+  pageBox: {
+    ...cardSurface,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: color.surface.edge,
+    boxShadow: 'none',
+  },
+  pageBoxWarn: { borderColor: color.status.cautionary },
   hint: { ...type.caption1, color: color.status.cautionary, marginTop: -4 },
 
   actions: { paddingTop: 4, gap: 8 },

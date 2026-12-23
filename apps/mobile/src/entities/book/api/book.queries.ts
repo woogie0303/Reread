@@ -19,9 +19,11 @@ export function toBook(raw: ApiBook): Book {
     pages: raw.pages ?? 0,
     currentPage: raw.currentPage,
     cover: raw.cover,
+    coverArt: raw.coverArt ?? undefined,
     genre: raw.genre,
     pinned: raw.pinned,
     status: statusOf(raw),
+    lastReadAt: raw.lastReadAt,
     endedAt: raw.finishedAt ?? raw.stoppedAt,
     spine: [from, to] as const,
     primer: undefined,
@@ -49,33 +51,32 @@ export function useGetBook(id?: string) {
   });
 }
 
+/** 읽고 있는 책의 원본 목록. 고정을 바꾸는 일이 이 캐시를 먼저 고친다(`usePinBook`). */
+export const readingBooksKey = [...booksKey, 'reading'] as const;
 
 /**
- * 읽고 있는 책들. 맨 앞은 **핀이 꽂힌 책** — 고정한 책이 있으면 그 책, 없으면
- * 가장 최근에 **등록한** 책이다. 나머지는 가장 최근에 편 것부터.
+ * 읽고 있는 책들. 맨 앞은 고정한 책, 없으면 가장 최근에 **읽은** 책이다. 아직 안 읽은 책은
+ * 등록한 때로 견주어, 새로 들인 책도 바로 맨 앞에 온다. 나머지도 같은 순서다.
  */
 export function useGetReadingBooks() {
   return useQuery({
-    queryKey: [...booksKey, 'reading'],
-    queryFn: async () => {
-      /** `finished=false`에는 그만 읽은 책도 들어온다 — 읽는 중인 책만 남긴다 */
-      const books = (await api<ApiBook[]>('/books?finished=false')).filter(
+    queryKey: readingBooksKey,
+    /** `finished=false`에는 그만 읽은 책도 들어온다 — 읽는 중인 책만 남긴다 */
+    queryFn: async () =>
+      (await api<ApiBook[]>('/books?finished=false')).filter(
         (book) => statusOf(book) === 'reading',
-      );
-      const hero =
-        books.find((book) => book.pinned) ??
-        [...books].sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];
-      const rest = books.filter((book) => book !== hero).sort(byLastRead);
-      return (hero ? [{ ...hero, pinned: true }, ...rest] : rest).map(
-        (raw) => ({
-          book: toBook(raw),
-          progress: raw,
-        }),
-      );
-    },
+      ),
+    select: lineUp,
   });
 }
 
+function lineUp(books: ApiBook[]) {
+  const sorted = [...books].sort((a, b) => since(b) - since(a));
+  const hero = sorted.find((book) => book.pinned) ?? sorted[0];
+  return (hero ? [hero, ...sorted.filter((book) => book !== hero)] : []).map(
+    (raw) => ({ book: toBook(raw), progress: raw }),
+  );
+}
 
 export function useCurrentBook() {
   const query = useGetReadingBooks();
@@ -103,11 +104,7 @@ export function useGetBookSearch(query: string) {
   });
 }
 
-
-function byLastRead(a: ApiBook, b: ApiBook): number {
-  return time(b.lastReadAt ?? b.startedAt) - time(a.lastReadAt ?? a.startedAt);
-}
-
-function time(iso?: string): number {
-  return iso ? new Date(iso).getTime() : 0;
+function since(book: ApiBook): number {
+  const at = book.lastReadAt ?? book.createdAt ?? book.startedAt;
+  return at ? new Date(at).getTime() : 0;
 }

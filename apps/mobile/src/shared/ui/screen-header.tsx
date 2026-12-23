@@ -17,6 +17,7 @@ export function ScreenHeader({
   title,
   trailing,
   gap = 12,
+  onDark,
 }: {
   leading?: 'back' | 'close' | ReactNode | null;
   onLeadingPress?: () => void;
@@ -24,13 +25,16 @@ export function ScreenHeader({
   trailing?: ReactNode;
   /** 헤더 아래 여백 — 화면마다 조금씩 다르다 */
   gap?: number;
+  /** 어두운 바탕 위에 설 때 */
+  onDark?: boolean;
 }) {
+  const tint = onDark ? color.text.onInk : color.text.primary;
   const insets = useSafeAreaInsets();
   const lead =
     leading === 'back' ? (
-      <Icon name="arrowLeft" size={22} color={color.text.primary} />
+      <Icon name="arrowLeft" size={22} color={tint} />
     ) : leading === 'close' ? (
-      <Icon name="close" size={20} color={color.text.primary} />
+      <Icon name="close" size={20} color={tint} />
     ) : (
       leading
     );
@@ -58,7 +62,14 @@ export function ScreenHeader({
           </Tap>
         ) : null}
       </View>
-      {title ? <AppText style={styles.title}>{title}</AppText> : null}
+      {title ? (
+        <AppText
+          maxFontSizeMultiplier={1.6}
+          style={[styles.title, onDark && styles.titleOnDark]}
+        >
+          {title}
+        </AppText>
+      ) : null}
       <View style={[styles.side, styles.trailing]}>{trailing}</View>
     </View>
   );
@@ -74,28 +85,5 @@ const styles = StyleSheet.create({
   side: { minWidth: 40, justifyContent: 'center' },
   trailing: { alignItems: 'flex-end' },
   title: { ...type.label2, fontWeight: '600', color: color.text.meta },
+  titleOnDark: { ...type.label1, fontWeight: '600', color: color.text.onInk },
 });
-
-/** 헤더 오른쪽의 글자 버튼 — 저장, 더보기처럼 되돌릴 수 있는 행동 */
-export function HeaderAction({
-  label,
-  tone = color.primary,
-  onPress,
-}: {
-  label: string;
-  tone?: string;
-  onPress?: () => void;
-}) {
-  return (
-    <Tap
-      hitSlop={12}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <AppText style={[type.label2, { fontWeight: '600', color: tone }]}>
-        {label}
-      </AppText>
-    </Tap>
-  );
-}

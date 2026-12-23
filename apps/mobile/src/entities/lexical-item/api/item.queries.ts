@@ -19,6 +19,8 @@ export type ItemSummary = {
   meaning: string;
   status: ItemStatus;
   met: number;
+  /** 처음 담은 때 */
+  savedAt: string;
   books: Book[];
   encounters: { sentenceId: string; surface?: string }[];
   /** 같은 뜻의 다른 문장 — 없으면 빈 배열이고, 화면은 그 자리를 그리지 않는다 */
@@ -47,6 +49,7 @@ function toSummary(row: ApiItemSummary): ItemSummary {
     meaning: row.item.meaning,
     status: row.item.status,
     met: row.item.encounters.length,
+    savedAt: row.item.createdAt,
     encounters: row.item.encounters.map((e) => ({
       sentenceId: e.sentenceId,
       surface: e.surface,
@@ -92,15 +95,4 @@ export function useGetItem(id?: string) {
     enabled: Boolean(id),
     queryFn: () => api<ApiItemDetail>(`/items/${id}`),
   });
-}
-
-export function useTodayItem() {
-  const query = useGetItems();
-  const confused = (query.data ?? []).filter(
-    (item) => item.status === '헷갈려요',
-  );
-  const today = [...confused].sort(
-    (a, b) => (b.gapDays ?? 0) - (a.gapDays ?? 0),
-  )[0];
-  return { ...query, today };
 }

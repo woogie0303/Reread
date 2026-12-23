@@ -18,7 +18,7 @@ export function LoadFailed({
 }) {
   return (
     <EmptyState
-      mark="blocked"
+      mood="sleep"
       compact={compact}
       title={title}
       body={error?.message}

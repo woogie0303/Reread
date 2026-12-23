@@ -4,15 +4,18 @@ import { color } from '@/shared/config';
 
 export function ProgressBar({
   value,
-  height = 4,
-  track = color.fill.bold,
-  fill = color.primary,
+  height = 12,
+  track = color.read.track,
+  fill = color.read.fill,
+  edge = color.read.edge,
 }: {
   /** 0~1 */
   value: number;
   height?: number;
   track?: string;
   fill?: string;
+  /** 막대 아래쪽의 두께 */
+  edge?: string;
 }) {
   return (
     <View
@@ -27,6 +30,7 @@ export function ProgressBar({
           height: '100%',
           borderRadius: height / 2,
           backgroundColor: fill,
+          boxShadow: `inset 0px -3px 0px ${edge}`,
         }}
       />
     </View>

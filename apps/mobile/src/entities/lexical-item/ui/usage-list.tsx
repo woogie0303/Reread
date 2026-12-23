@@ -10,7 +10,7 @@ import { AppText, Tap } from '@/shared/ui';
  *
  * - **세리프를 쓰지 않는다.** 세리프는 책에서 온 영어의 몫이다. 이 문장들은 모델이
  *   지은 것이라 Pretendard로 쓴다 — 바로 위의 책 문장과 한눈에 갈려야 한다.
- * - **표현은 밑줄만 긋는다.** 글자색까지 바꾸면 지금 읽는 책 문장의 표시와 같아진다.
+ * - **표현은 굵게만 쓴다.** 꿀색을 칠하면 지금 읽는 책 문장의 표시와 같아진다.
  * - **한국어는 눌러야 연다.** '뜻 보기'와 같은 까닭이다 — 한국어가 먼저 보이면 눈은
  *   아는 쪽을 읽고 영어는 장식이 된다.
  *
@@ -80,9 +80,6 @@ const styles = StyleSheet.create({
   },
   row: { paddingVertical: 6, gap: 3 },
   text: { ...type.label1, lineHeight: 21, color: color.text.body },
-  marked: {
-    textDecorationLine: 'underline',
-    textDecorationColor: color.primaryLine,
-  },
+  marked: { fontWeight: '700', color: color.text.primary },
   translation: { ...type.label2, color: color.text.meta },
 });

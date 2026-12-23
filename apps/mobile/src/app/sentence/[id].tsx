@@ -15,7 +15,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isUnreachable } from '@/shared/api/client';
 import { useGetBooks } from '@/entities/book/api/book.api';
 import { useGetItems } from '@/entities/lexical-item/api/item.api';
-import { useGetReader } from '@/entities/reader/api/reader.api';
 import {
   usePostThought,
   useDeleteExpressions,
@@ -36,12 +35,12 @@ import { alertFailure } from '@/shared/lib/alert-failure';
 import {
   AppText,
   AskIcon,
-  DisclosureRow,
   HeartIcon,
   LoadFailed,
   MoreIcon,
   OptionSheet,
   ScreenHeader,
+  SheetRow,
   Tap,
   TrashIcon,
   showToast,
@@ -61,9 +60,9 @@ import {
  * 한 줄로 합치는 규칙(밑줄·번역·책)은 서랍과 같은 `buildFeed`를 쓴다 — 목록과
  * 상세가 같은 문장을 다르게 그리면 어느 쪽이 맞는지 알 수 없어진다.
  *
- * **어디서 왔는지에 따라 모양이 둘이다.** 한 문장이 '마음에 들었던 문장'이면서
+ * **어디서 왔는지에 따라 모양이 둘이다.** 한 문장이 '마음에 든 문장'이면서
  * '담은 표현'일 수 있어서, 문장이 아니라 들어온 길이 정한다.
- * - '마음에 들었던 문장'에서(`from=liked`) — 문장과, 거기 단 **내 생각**의 스레드.
+ * - '마음에 든 문장'에서(`from=liked`) — 문장과, 거기 단 **내 생각**의 스레드.
  *   쓰는 칸이 화면 바닥에 붙는다(스레드의 답글 칸처럼). 표현 목록은 없다.
  * - 그 밖(담은 표현·표현 화면·막 물어본 길) — 뜻과 담은 표현·다른 표현. 스레드는 없다.
  *
@@ -105,8 +104,6 @@ export default function SentenceScreen() {
   const favorite = usePatchSentenceFavorite();
   const addThought = usePostThought(id);
   const removeThought = useDeleteThought(id);
-  const { data: reader } = useGetReader();
-  const nickname = reader?.nickname ?? '나';
 
   const sendThought = async (text: string) => {
     try {
@@ -143,7 +140,7 @@ export default function SentenceScreen() {
     : undefined;
 
   /**
-   * 담은 표현이 없는 문장은 서랍에 사는 자리가 '마음에 들었던 문장'뿐이다 — 하트가 처음부터
+   * 담은 표현이 없는 문장은 서랍에 사는 자리가 '마음에 든 문장'뿐이다 — 하트가 처음부터
    * 차 있고, 끌 수 없다. 끌 수 있게 두면 꺼도 그 갈래에 그대로 남아서(또는 어느 갈래에도
    * 안 서서) 누른 것이 아무 일도 안 한 것처럼 보이거나 문장이 보이지 않게 된다. 그래서
    * 이런 문장에서 '빼기'는 곧 지우기다. 답을 기다리는 문장은 아직 표현이 없을 뿐이라 뺀다.
@@ -167,7 +164,7 @@ export default function SentenceScreen() {
     setTimeout(run, 280);
   };
 
-  /** 이 문장에 단 내 생각 — '마음에 들었던 문장'에서 열었을 때만 보인다 */
+  /** 이 문장에 단 내 생각 — '마음에 든 문장'에서 열었을 때만 보인다 */
   const thoughtCount = sentence.data?.thoughts?.length ?? 0;
 
   const setHeart = (next: boolean) => {
@@ -179,7 +176,7 @@ export default function SentenceScreen() {
           showToast(
             next ? '마음에 든 문장에 추가했어요' : '마음에 든 문장에서 뺐어요',
           );
-          /** '마음에 들었던 문장'에서 열었는데 뺐으면 이 문장은 이제 그 목록에 없다 */
+          /** '마음에 든 문장'에서 열었는데 뺐으면 이 문장은 이제 그 목록에 없다 */
           if (!next && threadMode) router.back();
         },
         onError: (error) => alertFailure('바꾸지 못했어요', error),
@@ -188,7 +185,7 @@ export default function SentenceScreen() {
   };
 
   /**
-   * 하트를 끄면 이 문장은 '마음에 들었던 문장'을 떠나고, 거기서만 보이던 내 생각도
+   * 하트를 끄면 이 문장은 '마음에 든 문장'을 떠나고, 거기서만 보이던 내 생각도
    * 함께 안 보이게 된다. 생각이 달려 있으면 한 번 더 묻는다. 지우지는 않는다 —
    * 다시 넣으면 그대로 돌아온다(그래서 확인 창도 '사라져요'가 아니라 '안 보여요'다).
    */
@@ -200,7 +197,7 @@ export default function SentenceScreen() {
     }
     Alert.alert(
       '마음에 든 문장에서 뺄까요?',
-      `이 문장에 남긴 생각 ${thoughtCount}개는 '마음에 들었던 문장'에서만 보여요. 빼면 더 이상 안 보이고, 다시 넣으면 돌아와요.`,
+      `이 문장에 남긴 생각 ${thoughtCount}개는 '마음에 든 문장'에서만 보여요. 빼면 더 이상 안 보이고, 다시 넣으면 돌아와요.`,
       [
         { text: '그대로 둘게요', style: 'cancel' },
         { text: '빼기', style: 'destructive', onPress: () => setHeart(false) },
@@ -236,7 +233,7 @@ export default function SentenceScreen() {
 
   /**
    * 하트를 켠 문장을 '담은 표현' 쪽에서 지울 때는 문장을 남기고 표현만 지운다 — 같은
-   * 문장이 '마음에 들었던 문장'에도 서 있어서, 둘 다 지우면 거기서 지운 적 없는 것까지
+   * 문장이 '마음에 든 문장'에도 서 있어서, 둘 다 지우면 거기서 지운 적 없는 것까지
    * 사라진다.
    */
   const clearNow = async () => {
@@ -302,7 +299,7 @@ export default function SentenceScreen() {
       <ScreenHeader
         leading="back"
         onLeadingPress={() => router.back()}
-        title="서랍"
+        title={threadMode ? '마음에 든 문장' : '담은 표현'}
         trailing={
           !sentence.data ? undefined : (
             <Tap
@@ -357,12 +354,16 @@ export default function SentenceScreen() {
           </AppText>
         )}
 
-        {threadMode && sentence.data?.thoughts?.length ? (
+        {threadMode && sentence.data ? (
           <View style={styles.thoughts}>
+            <View style={styles.thoughtsHead}>
+              <HeartIcon size={18} filled color={color.heart} />
+              <AppText accessibilityRole="header" style={styles.thoughtsTitle}>
+                내 생각
+              </AppText>
+            </View>
             <ThoughtThread
-              thoughts={sentence.data.thoughts}
-              nickname={nickname}
-              avatar={reader?.profileImage}
+              thoughts={sentence.data.thoughts ?? []}
               onRemove={confirmRemoveThought}
             />
           </View>
@@ -371,12 +372,7 @@ export default function SentenceScreen() {
 
       {threadMode && sentence.data ? (
         <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
-          <ThoughtInput
-            onSend={sendThought}
-            sending={addThought.isPending}
-            nickname={nickname}
-            avatar={reader?.profileImage}
-          />
+          <ThoughtInput onSend={sendThought} sending={addThought.isPending} />
         </View>
       ) : null}
 
@@ -387,71 +383,32 @@ export default function SentenceScreen() {
           열리고, 이 문장 그대로라 글은 고칠 수 없다.
         */}
         {row ? (
-          <DisclosureRow
-            icon={<AskIcon size={19} color={color.text.primary} />}
+          <SheetRow
+            icon={(tint) => <AskIcon size={19} color={tint} />}
             title={row.asked ? '다시 골라서 물어보기' : '이 문장 물어보기'}
-            body={
-              row.asked
-                ? '못 고른 단어를 더 골라서 물어요. 질문을 한 번 써요.'
-                : '모르는 단어를 고르면 이 문장에서의 뜻을 알려줘요.'
-            }
             onPress={() => afterSheet(askNow)}
           />
         ) : null}
         {/*
-          빼기와 지우기가 같은 일이 되는 경우를 하나로 합친다.
-          - 표현 없는 문장: 서랍에 사는 자리가 '마음에 들었던 문장'뿐이라 빼면 갈
-            곳이 없다 → '빼기' 한 줄만 두고, 누르면 지워진다고 확인한다.
-          - 표현 있는 문장: 빼도 담은 표현에 남는다 → 넣기/빼기와 삭제가 따로 선다.
+          표현 없는 문장은 빼면 갈 곳이 없어 지워진다 — 그래서 '삭제' 줄을 따로 두지 않고
+          확인 창에서 지워진다고 말한다.
         */}
-        {always ? (
-          <DisclosureRow
-            icon={<HeartIcon size={19} filled color={color.primary} />}
-            title="마음에 든 문장에서 빼기"
-            body="담은 표현이 없는 문장이라, 빼면 지워져요."
-            onPress={() => afterSheet(confirmUnlikeAndDelete)}
+        <SheetRow
+          tone="heart"
+          icon={(tint) => <HeartIcon size={19} filled={hearted} color={tint} />}
+          title={hearted ? '마음에 든 문장에서 빼기' : '마음에 든 문장에 넣기'}
+          onPress={() =>
+            afterSheet(always ? confirmUnlikeAndDelete : toggleHeart)
+          }
+        />
+        {/* 마음에 든 문장은 '담은 표현' 쪽에서 지워도 문장이 남는다 */}
+        {always || threadMode ? null : (
+          <SheetRow
+            tone="heart"
+            icon={(tint) => <TrashIcon size={19} color={tint} />}
+            title={hearted ? '담은 표현에서 지우기' : '문장 삭제하기'}
+            onPress={() => afterSheet(hearted ? confirmClear : confirmDelete)}
           />
-        ) : (
-          <>
-            <DisclosureRow
-              icon={
-                <HeartIcon
-                  size={19}
-                  filled={hearted}
-                  color={hearted ? color.primary : color.text.primary}
-                />
-              }
-              title={
-                hearted ? '마음에 든 문장에서 빼기' : '마음에 든 문장에 넣기'
-              }
-              body={
-                hearted
-                  ? '담은 표현에는 그대로 남아요.'
-                  : "표현을 담은 문장도 '마음에 들었던 문장'에 함께 모여요."
-              }
-              onPress={() => afterSheet(toggleHeart)}
-            />
-            {/*
-              '마음에 들었던 문장'에서 열었으면 지우는 일은 거기서 빼는 것으로 끝이다 — 담은
-              표현까지 지우지 않는다. 그 밖에서 열었으면(담은 표현 쪽): 하트를 켠 문장은
-              표현만 지우고 문장을 남기고, 아니면 문장째 지운다.
-            */}
-            {threadMode ? null : hearted ? (
-              <DisclosureRow
-                icon={<TrashIcon size={19} color={color.text.primary} />}
-                title="담은 표현에서 지우기"
-                body="마음에 든 문장에는 그대로 남아요."
-                onPress={() => afterSheet(confirmClear)}
-              />
-            ) : (
-              <DisclosureRow
-                icon={<TrashIcon size={19} color={color.text.primary} />}
-                title="문장 삭제하기"
-                body="이 문장에서만 만난 표현도 함께 지워져요."
-                onPress={() => afterSheet(confirmDelete)}
-              />
-            )}
-          </>
         )}
       </OptionSheet>
     </KeyboardAvoidingView>
@@ -462,19 +419,13 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
   scroll: { flex: 1 },
   content: { paddingHorizontal: gutter, paddingBottom: 24 },
-  /** 문장 화면의 마지막 구획 — 위의 '이 문장 지우기' 대신 스레드가 끝을 맺는다 */
-  thoughts: {
-    marginTop: 28,
-    paddingTop: 20,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border.subtle,
-  },
+  thoughts: { marginTop: 32, gap: 14 },
+  thoughtsHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  thoughtsTitle: { ...type.headline2, color: color.text.primary },
   inputBar: {
     paddingHorizontal: gutter,
     paddingTop: 8,
     backgroundColor: color.surface.base,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border.subtle,
   },
   spinner: { paddingTop: 40 },
   missing: {

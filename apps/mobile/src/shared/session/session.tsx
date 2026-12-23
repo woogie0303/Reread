@@ -23,6 +23,7 @@ import type {
   ReaderView,
   SignInResult,
 } from '@/shared/api/types';
+import { clearReaderDevice } from './device-keys';
 import {
   clearLastProvider,
   readLastProvider,
@@ -266,6 +267,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
         setReader(null);
         setStatus('out');
+        /** 앞의 화면들이 더 적지 않게 된 뒤에 지운다 */
+        await clearReaderDevice();
       },
       forget: async (remove) => {
         /**
@@ -290,6 +293,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
         setReader(null);
         setStatus('loading');
+        await clearReaderDevice();
         await open(true);
       },
     }),

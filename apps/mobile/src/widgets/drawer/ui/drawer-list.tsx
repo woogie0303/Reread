@@ -4,10 +4,16 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSentenceFeed } from '@/entities/sentence/api/feed.api';
 import { SentenceCard } from '@/entities/sentence/ui/sentence-card';
 import { color, type } from '@/shared/config';
-import { AppText, EmptyState, LoadFailed, Tap } from '@/shared/ui';
 import {
+  AppText,
+  EmptyState,
+  LoadFailed,
+  SectionSwitch,
+  Tap,
+} from '@/shared/ui';
+import {
+  DRAWER_FILTERS,
   DRAWER_MATCH,
-  DrawerFilterRow,
   type DrawerFilter,
 } from './drawer-filter';
 
@@ -32,7 +38,7 @@ export function DrawerList({
 }: {
   /** 검색어 — 문장이나 번역에 들어 있으면 남긴다. 갈래와 함께 걸린다. */
   query?: string;
-  /** liked — '마음에 들었던 문장' 갈래에서 눌렀는지. 문장 화면이 그걸 보고 모양을 고른다. */
+  /** liked — '마음에 든 문장' 갈래에서 눌렀는지. 문장 화면이 그걸 보고 모양을 고른다. */
   onOpen?: (sentenceId: string, liked: boolean) => void;
 }) {
   const [picked, setPicked] = useState<DrawerFilter>();
@@ -60,10 +66,10 @@ export function DrawerList({
 
   return (
     <View style={styles.wrap}>
-      <DrawerFilterRow
+      <SectionSwitch
+        options={DRAWER_FILTERS}
         value={filter}
         onChange={setPicked}
-        count={isPending || error ? undefined : byFilter.length}
       />
 
       {isPending ? (
@@ -84,7 +90,7 @@ export function DrawerList({
               key={row.id}
               data={row}
               onOpen={(id) => onOpen?.(id, filter === 'liked')}
-              showMet={filter === 'again'}
+              showMet={filter !== 'liked'}
             />
           ))}
 
@@ -114,7 +120,6 @@ export function DrawerList({
       ) : (
         <View style={styles.emptyWrap}>
           <EmptyState
-            mark={needle ? 'not-found' : 'empty'}
             title={
               needle
                 ? `'${query}'와 맞는 문장이 없어요`
@@ -132,7 +137,7 @@ export function DrawerList({
 const styles = StyleSheet.create({
   wrap: { flex: 1, gap: 14 },
   emptyWrap: { flex: 1, justifyContent: 'center' },
-  list: { gap: 10 },
+  list: { gap: 14 },
   spinner: { paddingTop: 40 },
   more: {
     height: 44,

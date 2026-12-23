@@ -19,6 +19,15 @@ export function gapLabel(days: number): string {
   return `${Math.round(days / 30)}개월 만에`;
 }
 
+/** 처음과 다시를 가르는 때 — 올해면 '9월에', 지난해면 '2025년 9월에' */
+export function monthLabel(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const month = `${date.getMonth() + 1}월에`;
+  return date.getFullYear() === now.getFullYear()
+    ? month
+    : `${date.getFullYear()}년 ${month}`;
+}
+
 export function daysAgo(date: Date, now = new Date()): number {
   const a = new Date(
     date.getFullYear(),
@@ -59,6 +68,24 @@ export function dayKey(date = new Date()): string {
   return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+/** 이 기기의 다음 0시까지 남은 시간(ms) */
+export function msToTomorrow(now = new Date()): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime();
+}
+
+/** 'YYYY-MM-DD' 두 날 사이의 날수 */
+export function daysApart(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
+/** 'YYYY-MM-DD'에서 며칠 뒤(음수면 앞) */
+export function addDays(day: string, count: number): string {
+  return new Date(Date.parse(day) + count * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
 /**
  * 'YYYY-MM-DD'를 이 기기의 그날 0시로. `new Date('2026-12-22')`는 UTC 0시라, 미국에서는
  * 하루 전날이 된다.
@@ -66,4 +93,15 @@ export function dayKey(date = new Date()): string {
 export function dateOfDay(day: string): Date {
   const [year, month, date] = day.split('-').map(Number);
   return new Date(year, month - 1, date);
+}
+
+/** 'YYYY-MM-DD'의 요일 — '토' */
+export function weekdayOf(day: string): string {
+  return '일월화수목금토'[dateOfDay(day).getDay()];
+}
+
+/** '12월 19일 (토)' */
+export function dayLabel(day: string): string {
+  const [, month, date] = day.split('-').map(Number);
+  return `${month}월 ${date}일 (${weekdayOf(day)})`;
 }

@@ -72,7 +72,7 @@ export function deleteMessage(impact: DeleteImpact): string {
 export function clearMessage(impact: DeleteImpact): string {
   return [
     ...impactLines(impact, '이 문장에서 담은 표현을 지워요.'),
-    "문장은 '마음에 들었던 문장'에 그대로 남아요.",
+    "문장은 '마음에 든 문장'에 그대로 남아요.",
     '되돌릴 수 없어요.',
   ].join('\n\n');
 }
