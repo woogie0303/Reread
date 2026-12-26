@@ -13,7 +13,11 @@ import { Reader } from '../readers/reader.schema';
 /** 액세스 토큰이 실어 나르는 것은 독자 한 명뿐이다. */
 export type AccessPayload = { sub: string };
 
-export type AuthedRequest = Request & { readerId?: string };
+export type AuthedRequest = Request & {
+  readerId?: string;
+  /** 들어올 때 소셜 계정이 붙어 있었는지(`LateWritesInterceptor`). `JwtAuthGuard`만 적는다. */
+  hadAccount?: boolean;
+};
 
 /**
  * Authorization: Bearer <액세스 토큰>을 검사한다.
@@ -52,12 +56,16 @@ export class JwtAuthGuard implements CanActivate {
       );
     }
 
-    if (!(await this.readers.exists({ _id: payload.sub }))) {
+    const reader = await this.readers
+      .findById(payload.sub, { 'accounts.provider': 1 })
+      .lean();
+    if (!reader) {
       throw new UnauthorizedException(
         '계정을 찾지 못했어요. 다시 로그인해 주세요.',
       );
     }
     request.readerId = payload.sub;
+    request.hadAccount = (reader.accounts?.length ?? 0) > 0;
     return true;
   }
 }

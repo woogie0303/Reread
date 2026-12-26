@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -15,6 +16,15 @@ export type BookSearchResult = {
 
 /** 한 곳이 답하지 못했다 — 다음 곳으로 넘어갈 신호 */
 class SourceFailed extends Error {}
+
+/** 막힌 것이 아니라 검색어가 너무 흔해서 받지 않는다 — 다음 곳에 물어도 소용없다 */
+class TooBroad extends Error {}
+
+/**
+ * Open Library가 받지 않는 검색어. **직접 물어 거절당한 말만** 넣는다 — 'Them', 'She'처럼
+ * 흔한 말이 그대로 제목인 책이 있다. 여기 없는 말은 물어보고 그 답으로 정한다.
+ */
+const REFUSED = new Set(['the']);
 
 type Source = { name: string; run: () => Promise<BookSearchResult[]> };
 
@@ -45,6 +55,10 @@ const CACHE_MAX = 500;
  * Open Library는 **3자 미만을 거절한다**(422, "Query too short"). 비한글 1~2자는
  * 부를 곳이 Open Library뿐이라 어차피 실패하므로, 아예 부르지
  * 않고 빈 목록을 준다 — 이것도 "막힘"이 아니라 "아직 찾은 게 없음"이다.
+ *
+ * 'the' 하나만 친 검색도 422로 거절한다. 이때는 503이 아니라 422와 `reason: 'too-broad'`를 준다 —
+ * 막힌 것이 아니라 제목을 더 적으면 되는 일이다. 다만 'the great'처럼 넓은 말에는 정말 막혔을 때와
+ * 같은 503이 돌아와서 가릴 수 없다.
  */
 @Injectable()
 export class BookSearchService {
@@ -71,12 +85,15 @@ export class BookSearchService {
     const hit = this.cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.results;
 
+    if (REFUSED.has(key)) throw tooBroad();
+
     for (const source of this.sourcesFor(q)) {
       try {
         const results = dedupe(await source.run());
         this.remember(key, results);
         return results;
       } catch (error) {
+        if (error instanceof TooBroad) throw tooBroad();
         this.log.warn(
           `${source.name}이(가) 답하지 않아 다음 곳으로 넘어가요: ${String(error)}`,
         );
@@ -186,9 +203,26 @@ async function fetchJson<T>(
     }
   }
 
+  if (response.status === 422 && (await refusesQuery(response))) {
+    throw new TooBroad();
+  }
   if (!response.ok) throw new SourceFailed(`${name} ${response.status}`);
   return (await response.json()) as T;
 }
+
+/** `Invalid query; the following queries are not allowed: the` */
+async function refusesQuery(response: Response): Promise<boolean> {
+  const body = await response.text().catch(() => '');
+  return body.includes('queries are not allowed');
+}
+
+/** 앱은 글이 아니라 `reason`으로 가린다 */
+const tooBroad = () =>
+  new UnprocessableEntityException({
+    statusCode: 422,
+    message: '제목을 조금 더 적어 주세요.',
+    reason: 'too-broad',
+  });
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

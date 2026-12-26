@@ -221,10 +221,73 @@ book. The number packs the scene, colour and small variations (`apps/backend/src
 
 ## Reading days by period
 
-`week`, `days` (a month), `year` and `recent` all build a day with the same code
-(`ReadingService.views`), so they cannot disagree about whether a day was read. `year` and `recent`
-leave out unread days. `recent` is the last 30 days read, however long ago — never cut it by month or
-year, or a reader returning after a break sees an empty garden.
+`week`, `days` (a month) and `year` all build a day with the same code (`ReadingService.views`), so
+they cannot disagree about whether a day was read. `year` leaves out unread days. The home gets the
+last day read from `GET /api/garden` (`lastReadOn`), however long ago it was. It is worked out from
+the reading days on every request and never stored.
+
+## Garden shop
+
+A reader earns one seed per day read and spends seeds on things placed in the garden. Every rule
+(seeds per item, items per day, which days count, houses, unlocks, land size) lives in
+`apps/backend/src/garden/garden.rules.ts` and reaches the app through `GET /api/garden`, so changing
+one needs a server deploy but no app release.
+
+- **Seeds are never stored.** Each item records the reading days that paid for it (`paidWith`); the
+  seeds left are the reading days no item has used. Cancelling a day never takes an item away or
+  creates debt, and marking it again does not earn a second seed. Do not add a counter.
+- **One document per reader** (`gardens`), because the daily limit, the seeds and the free cells must
+  hold together and a standalone MongoDB has no transactions. Writes go through `addItems`, which
+  matches the `rev` that was read; if it changed, read again and decide again.
+- The app makes each item's `id`, so a request that is sent twice places one item.
+- `(0, 0)` is the back corner and the land only grows towards larger `x` and `z`, so items and the
+  bookshelf keep their cells. The server works out the land's `size`; the app draws that value.
+  Past `land.max` the land still grows when every cell is full, so a seed always has a cell.
+- The bookshelf can move too. It covers two cells: `(x, z)` and the next one along `x`, or along `z`
+  when `turn` is odd. Its place is stored only once moved, in the same document and under the same
+  `rev` as the items. Do not change the default place after release: gardens without a stored place
+  would find it on top of their items.
+- Moving and turning (`PATCH`) cost nothing and ignore the daily limit. The app alone checks that the
+  sprout can still walk.
+- While `FEATURE_GARDEN` is off, placing and moving are refused and nothing is stored.
+- Deleting a book keeps its house and removes the book's id from it. It is removed before and after
+  the book is deleted, and again after placing a house, because the two can happen at once.
+- A house belongs to one finished read of a book and is offered only if pages were logged for that
+  read, on a later day than the previous finish. Otherwise pressing "finished" and "read again" would
+  produce houses forever. A book never gives more houses than the days pages were logged for it.
+  The log keeps the day name of the zone it was written in, so `readsWithPages` compares instants when
+  that name does not match the reader's current zone.
+- Refusals are `409` with a `reason` the app can switch on and the current `garden`, so an app that
+  moved the item first can put it back without another request. The message is for people.
+- Never reuse a `kind` for a different thing: gardens keep the name. An app that does not know a
+  `kind` must hide it in the shop and leave its cell empty in the garden.
+- Signing in merges the anonymous garden: the account's items and bookshelf stay put, the others keep their cell or
+  take the nearest free one, and none is dropped. An item placed today still counts for today.
+
+## Deleting an account
+
+`AccountDeletionService` deletes everything the reader owns, then the reader, then everything once
+more: a request that arrives during the first pass can still write. Merging does the same when the
+account disappears underneath it. The second pass (`readers/sweep.ts`) cannot be retried by the reader,
+so it never throws; it logs the collection names only. To find what was left, look for documents whose
+`readerId` is not in `readers`.
+
+A request that passed the token check before the deletion can still write after the second pass.
+`LateWritesInterceptor` covers every write route in one place: when the request ends, even with an
+error, it looks for the reader again.
+
+- Deleted: it deletes what is left under that reader.
+- Merged into an account: it moves what is left there (`ReaderMergeService.moveLeftovers`). The text
+  belongs to a reader who still exists, so it is never deleted.
+- The database does not answer, or nobody knows why the reader is gone: it leaves everything alone.
+
+"Deleted" and "merged" look the same in the database, so `Departures` remembers which one it was, in
+memory, for 15 minutes. A reader with a social account is never merged away, so a missing one was
+deleted. A missing anonymous reader that this process did not remove itself (two servers overlap
+during a deploy) is unknown. With more than one instance, move `Departures` to a shared store.
+
+Do not add a check like this to a single service, and do not store who merged into whom without
+updating the privacy policy.
 
 ## Validation messages
 
@@ -278,6 +341,15 @@ For any operation where the user's input is valuable even without a full backend
 4. On timeout or quota exhaustion, leave it `pending` — the user can resolve it later.
 
 `pending` is a state, not an error. Expose it as a surface in the UI.
+
+**A resent capture is the same capture.** When the answer is lost on its way back, the reader sends
+the same request again. Within 24 hours, the same reader, book, page and text means the sentence
+already saved (`sameSentence`), so nothing is saved twice. If the picked expressions are also the
+same, `POST /asks` returns the earlier ask: answered ones cost nothing, ones the model may still be
+answering stay `pending`, and only the ones that got no answer are asked again. Sentences are matched
+by content because released apps send no request id. Two identical requests at the very same moment
+can still both save; that is accepted. Asking by `sentenceId` is a deliberate new question and is
+never matched.
 
 ## Quota pattern (cost-based, not count-based)
 

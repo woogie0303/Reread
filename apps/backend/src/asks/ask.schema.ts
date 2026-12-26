@@ -101,6 +101,8 @@ export class Ask {
    */
   @Prop()
   cost?: number;
+
+  createdAt!: Date;
 }
 
 export type AskDocument = HydratedDocument<Ask>;

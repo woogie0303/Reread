@@ -352,6 +352,21 @@ export class ItemsService {
     };
   }
 
+  /** 이 표현들이 모두 아직 서랍에 있고 이 문장에 붙어 있는지 */
+  async holds(
+    readerId: string,
+    sentenceId: Types.ObjectId,
+    itemIds: Types.ObjectId[],
+  ): Promise<boolean> {
+    const ids = new Set(itemIds.map(String));
+    const held = await this.items.countDocuments({
+      _id: { $in: itemIds },
+      readerId: new Types.ObjectId(readerId),
+      'encounters.sentenceId': sentenceId,
+    });
+    return held === ids.size;
+  }
+
   async remove(readerId: string, id: string): Promise<{ ok: true }> {
     const item = await this.find(readerId, id);
     const gone = item.encounters.map((encounter) => encounter.sentenceId);

@@ -13,6 +13,7 @@ import { assertPageInBook } from '../common/page-in-book';
 import { ItemsService } from '../items/items.service';
 import { Reader } from '../readers/reader.schema';
 import { ReadingService } from '../reading/reading.service';
+import { sameSentence } from '../sentences/same-sentence';
 import { Sentence, type SentenceDocument } from '../sentences/sentence.schema';
 import {
   ASK_MODEL,
@@ -62,6 +63,13 @@ export const INTERRUPTED_AFTER_MS = 3 * 60_000;
 /** 물을 문장 하나 — 질문과 그 질문이 붙은 문장 */
 type Entry = { ask: AskDocument; sentence: SentenceDocument };
 
+/** 적은 문장 하나. `ask`는 똑같이 물은 앞선 질문이다. */
+type Captured = {
+  sentence: SentenceDocument;
+  picks: string[];
+  ask?: AskDocument;
+};
+
 @Injectable()
 export class AsksService {
   private readonly log = new Logger(AsksService.name);
@@ -104,43 +112,94 @@ export class AsksService {
 
     const batchId = new Types.ObjectId();
     const entries: Entry[] = [];
-    for (const { sentence, picks } of sentences) {
-      const ask = await this.asks.create({
-        readerId: owner,
-        sentenceId: sentence._id,
-        batchId,
-        status: 'pending',
-        picks: tidy(picks).map((surface) => ({ surface })),
-      });
-      entries.push({ ask, sentence });
+    const unanswered: Entry[] = [];
+    for (const { sentence, picks, ask: before } of sentences) {
+      const ask =
+        before ??
+        (await this.asks.create({
+          readerId: owner,
+          sentenceId: sentence._id,
+          batchId,
+          status: 'pending',
+          picks: tidy(picks).map((surface) => ({ surface })),
+        }));
+      const entry = { ask, sentence };
+      entries.push(entry);
+      if (!before || stoppedWaiting(before)) unanswered.push(entry);
     }
 
-    const asks = await this.attempt(readerId, entries, book);
-    return asks.map((ask, i) => ({
-      ask,
-      sentence: entries[i].sentence,
-      book,
-    }));
+    if (unanswered.length) {
+      /** 여러 묶음에서 모였으면 한 번에 묻는 새 묶음이다 — 몫도 새로 센다 */
+      const batches = new Set(unanswered.map(({ ask }) => String(ask.batchId)));
+      if (batches.size > 1) {
+        for (const { ask } of unanswered) ask.batchId = batchId;
+      }
+      await this.attempt(readerId, unanswered, book);
+    }
+    return entries.map((entry) => ({ ...entry, book }));
   }
 
-  /** 새로 옮겨 적은 문장들 — 묻기 전에 먼저 저장된다 */
+  /**
+   * 옮겨 적은 문장들 — 묻기 전에 먼저 저장된다. 하루 안에 똑같이 적은 문장이 있으면 답을 못 받고
+   * 다시 보낸 것으로 보고 그 문장을 쓴다(`sameSentence`). 고른 표현까지 같으면 그 질문도 쓴다.
+   */
   private async capture(owner: Types.ObjectId, dto: CreateAskDto) {
     const book = await this.books.findOne({ _id: dto.bookId, readerId: owner });
     if (!book) throw new NotFoundException('그 책을 찾지 못했어요.');
     assertPageInBook(book, dto.page);
 
-    const sentences: { sentence: SentenceDocument; picks: string[] }[] = [];
-    for (const asked of dto.sentences ?? []) {
+    const sentences: Captured[] = [];
+    for (const { text, picks } of dto.sentences ?? []) {
+      /** 한 번에 같은 글을 둘 보냈으면 둘이다 — 이 요청에서 이미 쓴 문장은 빼고 찾는다 */
+      const before = await this.sentences
+        .findOne({
+          ...sameSentence(owner, book._id, { text, page: dto.page }),
+          _id: { $nin: sentences.map(({ sentence }) => sentence._id) },
+        })
+        .sort({ createdAt: 1 });
+      if (before) {
+        await this.keepInLiked(owner, before);
+        const ask = await this.sameAsk(owner, before, picks);
+        sentences.push({ sentence: before, picks, ask });
+        continue;
+      }
       const sentence = await this.sentences.create({
         readerId: owner,
         bookId: book._id,
-        text: asked.text.trim(),
+        text: text.trim(),
         page: dto.page,
       });
-      sentences.push({ sentence, picks: asked.picks });
+      sentences.push({ sentence, picks });
     }
 
     return { book, sentences };
+  }
+
+  /**
+   * 이 문장에서 같은 표현을 물은 질문. 답을 받고 나서 독자가 그 표현을 지웠으면 돌려주지
+   * 않는다 — 다시 담으려고 묻는 것인데 예전 답만 보이고 서랍에는 없게 된다.
+   */
+  private async sameAsk(
+    owner: Types.ObjectId,
+    sentence: SentenceDocument,
+    picks: string[],
+  ): Promise<AskDocument | undefined> {
+    const wanted = pickKey(tidy(picks));
+    const asks = await this.asks
+      .find({ readerId: owner, sentenceId: sentence._id })
+      .sort({ createdAt: -1 });
+    for (const ask of asks) {
+      if (pickKey(ask.picks.map(({ surface }) => surface)) !== wanted) continue;
+      if (ask.status === 'pending') return ask;
+      const itemIds = ask.picks.flatMap(({ itemId }) => itemId ?? []);
+      if (
+        itemIds.length === ask.picks.length &&
+        (await this.items.holds(owner.toString(), sentence._id, itemIds))
+      ) {
+        return ask;
+      }
+    }
+    return undefined;
   }
 
   /** 이미 담아둔 문장 — 책은 그 문장이 알고 있다 */
@@ -161,20 +220,28 @@ export class AsksService {
     });
     if (!book) throw new NotFoundException('그 책을 찾지 못했어요.');
 
-    /**
-     * 묻지 않고 담아둔 문장은 '마음에 들었던 문장'에 서 있었다. 묻는 순간 그 갈래를 떠나지
-     * 않도록 하트를 켜 둔다 — 안 그러면 나중에 표현을 모두 지울 때 '원래 마음에 든 문장이었다'는
-     * 기록이 없어서 문장이 함께 지워진다(`ItemsService.forgetOrphans`).
-     */
-    const wasKept =
-      !sentence.favorite &&
-      !(await this.asks.exists({ readerId: owner, sentenceId: sentence._id }));
-    if (wasKept) {
-      sentence.favorite = true;
-      await sentence.save();
-    }
+    await this.keepInLiked(owner, sentence);
+    const asked: Captured[] = [{ sentence, picks }];
+    return { book, sentences: asked };
+  }
 
-    return { book, sentences: [{ sentence, picks }] };
+  /**
+   * 묻지 않고 담아둔 문장은 '마음에 들었던 문장'에 서 있었다. 묻는 순간 그 갈래를 떠나지
+   * 않도록 하트를 켜 둔다 — 안 그러면 나중에 표현을 모두 지울 때 '원래 마음에 든 문장이었다'는
+   * 기록이 없어서 문장이 함께 지워진다(`ItemsService.forgetOrphans`).
+   */
+  private async keepInLiked(
+    owner: Types.ObjectId,
+    sentence: SentenceDocument,
+  ): Promise<void> {
+    if (
+      sentence.favorite ||
+      (await this.asks.exists({ readerId: owner, sentenceId: sentence._id }))
+    ) {
+      return;
+    }
+    sentence.favorite = true;
+    await sentence.save();
   }
 
   /**
@@ -512,13 +579,36 @@ export class AsksService {
    * 고른 표현을 서랍에 담는다. 이미 있던 표현이면 담는 순간이 재회다
    * (`ItemsService.save`가 만남을 하나 더 붙인다). 하나를 못 담아도 나머지와
    * 답은 남긴다 — 못 담은 것은 로그로 남기고 표현만 빠진다.
+   *
+   * 답을 기다리는 사이 로그인했으면 문장은 이미 그 계정의 것이다. 담은 뒤에 주인을 보고, 바뀌었으면
+   * 그 계정의 서랍에 다시 담는다. 이미 옮겨 간 표현은 같은 문장의 만남이라 두 번 담기지 않는다.
    */
   private async keep(
     readerId: string,
     sentence: SentenceDocument,
     picks: MatchedAnswer['picks'],
   ): Promise<AskPick[]> {
-    const kept: AskPick[] = [];
+    let kept = await this.keepFor(readerId, sentence, picks);
+    const now = await this.sentences
+      .findById(sentence._id, { readerId: 1 })
+      .lean();
+    if (now && String(now.readerId) !== readerId) {
+      kept = await this.keepFor(String(now.readerId), sentence, picks);
+    }
+
+    for (const { pick, error } of kept) {
+      if (!error) continue;
+      this.log.error(`고른 표현을 담지 못했어요: ${pick.term} ${error}`);
+    }
+    return kept.map(({ pick }) => pick);
+  }
+
+  private async keepFor(
+    readerId: string,
+    sentence: SentenceDocument,
+    picks: MatchedAnswer['picks'],
+  ): Promise<{ pick: AskPick; error?: string }[]> {
+    const kept: { pick: AskPick; error?: string }[] = [];
     for (const pick of picks) {
       try {
         const { item } = await this.items.save(readerId, {
@@ -528,12 +618,9 @@ export class AsksService {
           surface: pick.surface,
           usages: pick.usages,
         });
-        kept.push({ ...toAskPick(pick), itemId: item._id });
+        kept.push({ pick: { ...toAskPick(pick), itemId: item._id } });
       } catch (error) {
-        this.log.error(
-          `고른 표현을 담지 못했어요: ${pick.term} ${String(error)}`,
-        );
-        kept.push(toAskPick(pick));
+        kept.push({ pick: toAskPick(pick), error: String(error) });
       }
     }
     return kept;
@@ -578,6 +665,20 @@ function tidy(picks: string[]): string[] {
     out.push(surface);
   }
   return out.slice(0, MAX_PICKS);
+}
+
+/** 고른 차례와 대소문자가 달라도 같은 표현들이면 같은 값 */
+function pickKey(surfaces: string[]): string {
+  return JSON.stringify(surfaces.map((one) => one.toLowerCase()).sort());
+}
+
+/** 답도 없고 더 기다릴 것도 없는 질문 — 아직 모델이 답하고 있을 수 있는 것은 아니다 */
+function stoppedWaiting(ask: AskDocument, now = Date.now()): boolean {
+  return (
+    ask.status === 'pending' &&
+    (Boolean(ask.pendingReason) ||
+      now - ask.createdAt.getTime() > INTERRUPTED_AFTER_MS)
+  );
 }
 
 function dayKey(now: Date): string {

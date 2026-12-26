@@ -4,9 +4,12 @@ import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Ask, AskSchema } from '../asks/ask.schema';
 import { Book, BookSchema } from '../books/book.schema';
+import { GARDEN_RULES, gardenRules } from '../garden/garden.rules';
+import { Garden, GardenSchema } from '../garden/garden.schema';
 import { LexicalItem, LexicalItemSchema } from '../items/lexical-item.schema';
 import { ReadingDay, ReadingDaySchema } from '../reading/reading-day.schema';
 import { ReadingLog, ReadingLogSchema } from '../reading/reading-log.schema';
+import { Departures } from '../readers/departures';
 import { Reader, ReaderSchema } from '../readers/reader.schema';
 import { Retell, RetellSchema } from '../retells/retell.schema';
 import { Sentence, SentenceSchema } from '../sentences/sentence.schema';
@@ -36,6 +39,7 @@ import { TokenService } from './token.service';
       { name: Retell.name, schema: RetellSchema },
       { name: ReadingLog.name, schema: ReadingLogSchema },
       { name: ReadingDay.name, schema: ReadingDaySchema },
+      { name: Garden.name, schema: GardenSchema },
     ]),
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -54,6 +58,8 @@ import { TokenService } from './token.service';
     OAuthSessionService,
     AppleTokenService,
     ReaderMergeService,
+    Departures,
+    { provide: GARDEN_RULES, useValue: gardenRules },
   ],
   /**
    * 가드가 JwtService와 독자 모델(그 독자가 아직 있는지)을, 다른 모듈이 소유 검사를 위해
@@ -65,6 +71,9 @@ import { TokenService } from './token.service';
     AuthService,
     TokenService,
     AppleTokenService,
+    ReaderMergeService,
+    Departures,
+    GARDEN_RULES,
   ],
 })
 export class AuthModule {}
