@@ -5,7 +5,11 @@ import { SentencesService } from './sentences.service';
 describe('SentencesService.create — 익명 독자의 문장 수', () => {
   const readerId = new Types.ObjectId().toString();
   const bookId = new Types.ObjectId().toString();
-  let sentences: { create: jest.Mock; countDocuments: jest.Mock };
+  let sentences: {
+    create: jest.Mock;
+    countDocuments: jest.Mock;
+    find: jest.Mock;
+  };
   let books: { findOne: jest.Mock };
   let asks: { distinct: jest.Mock };
   let readers: { findById: jest.Mock };
@@ -23,6 +27,8 @@ describe('SentencesService.create — 익명 독자의 문장 수', () => {
     sentences = {
       create: jest.fn((doc: object) => ({ ...doc })),
       countDocuments: jest.fn().mockResolvedValue(0),
+      /** 앞서 담은 같은 문장이 없다 */
+      find: jest.fn(() => ({ sort: () => Promise.resolve([]) })),
     };
     books = { findOne: jest.fn().mockResolvedValue({ pages: 300 }) };
     asks = { distinct: jest.fn().mockResolvedValue([]) };

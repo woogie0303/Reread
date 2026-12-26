@@ -1,5 +1,7 @@
 import { Types } from 'mongoose';
 import { monthKey } from '../asks/ask-usage';
+import { gardenRules } from '../garden/garden.rules';
+import { Departures } from '../readers/departures';
 import { ReaderMergeService } from './reader-merge.service';
 
 type Mock = jest.Mock;
@@ -8,6 +10,7 @@ const model = () => ({
   find: jest.fn(),
   findOne: jest.fn(),
   findById: jest.fn(),
+  exists: jest.fn(),
   updateOne: jest.fn(),
   updateMany: jest.fn(),
   deleteOne: jest.fn(),
@@ -35,6 +38,7 @@ describe('ReaderMergeService', () => {
   let days: Record<string, Mock>;
   let refreshTokens: Record<string, Mock>;
   let tickets: Record<string, Mock>;
+  let departures: Departures;
   let service: ReaderMergeService;
 
   beforeEach(() => {
@@ -52,10 +56,14 @@ describe('ReaderMergeService', () => {
     ] = Array.from({ length: 10 }, model);
     readers.findById.mockReturnValue(found({ accounts: [], booksFinished: 0 }));
     readers.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    readers.exists.mockReturnValue({
+      read: () => Promise.resolve({ _id: into }),
+    });
     asks.aggregate.mockResolvedValue([]);
     items.find.mockResolvedValue([]);
     days.find.mockResolvedValue([]);
 
+    departures = new Departures();
     service = new ReaderMergeService(
       readers as never,
       books as never,
@@ -67,6 +75,9 @@ describe('ReaderMergeService', () => {
       days as never,
       refreshTokens as never,
       tickets as never,
+      { findOne: () => ({ lean: () => Promise.resolve(null) }) } as never,
+      gardenRules,
+      departures,
     );
   });
 
@@ -90,7 +101,11 @@ describe('ReaderMergeService', () => {
   it('책·문장·질문·기록을 옮기고 익명 독자를 맨 마지막에 지운다', async () => {
     const order: string[] = [];
     books.updateMany.mockImplementation(() => order.push('books'));
-    readers.deleteOne.mockImplementation(() => order.push('reader'));
+    readers.deleteOne.mockImplementation(() => {
+      order.push('reader');
+      /** 독자가 사라진 것을 본 요청이 어디로 갔는지도 볼 수 있어야 한다 */
+      expect(departures.of(anonymousId)).toMatchObject({ into: intoId });
+    });
 
     await service.absorb(anonymousId, intoId);
 
@@ -105,7 +120,8 @@ describe('ReaderMergeService', () => {
       );
     }
     expect(refreshTokens.deleteMany).toHaveBeenCalledWith({ readerId: from });
-    expect(order).toEqual(['books', 'reader']);
+    /** 그 사이 적힌 것까지 한 번 더 */
+    expect(order).toEqual(['books', 'reader', 'books']);
   });
 
   it('없는 표현은 통째로 옮긴다', async () => {
@@ -118,7 +134,7 @@ describe('ReaderMergeService', () => {
     await service.absorb(anonymousId, intoId);
 
     expect(items.updateOne).toHaveBeenCalledWith(
-      { _id: itemId },
+      { _id: itemId, readerId: from },
       { $set: { readerId: into } },
     );
     expect(items.deleteOne).not.toHaveBeenCalled();
@@ -156,7 +172,11 @@ describe('ReaderMergeService', () => {
       { 'confusedWith.itemId': mine },
       { $set: { 'confusedWith.itemId': theirs } },
     );
-    expect(items.deleteOne).toHaveBeenCalledWith({ _id: mine });
+    expect(items.deleteOne).toHaveBeenCalledWith({
+      _id: mine,
+      readerId: from,
+      encounters: { $size: 2 },
+    });
   });
 
   it('다 읽은 권수를 더한다', async () => {
@@ -218,7 +238,10 @@ describe('ReaderMergeService', () => {
         $push: { marks: { source: 'button', bookId: undefined, recordedAt } },
       },
     );
-    expect(days.deleteOne).toHaveBeenCalledWith({ _id: rowId });
+    expect(days.deleteOne).toHaveBeenCalledWith({
+      _id: rowId,
+      marks: { $size: 1 },
+    });
   });
 
   it('질문 몫은 질문을 옮기기 전에 센다', async () => {
@@ -231,6 +254,6 @@ describe('ReaderMergeService', () => {
 
     await service.absorb(anonymousId, intoId);
 
-    expect(order).toEqual(['count', 'count', 'move']);
+    expect(order).toEqual(['count', 'count', 'move', 'move']);
   });
 });

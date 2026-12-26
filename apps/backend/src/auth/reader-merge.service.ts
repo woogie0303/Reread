@@ -1,13 +1,18 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Ask } from '../asks/ask.schema';
 import { monthKey, readUsage } from '../asks/ask-usage';
 import { Book } from '../books/book.schema';
+import { GARDEN_RULES, type GardenRules } from '../garden/garden.rules';
+import { Garden } from '../garden/garden.schema';
+import { mergeGardens } from '../garden/garden.store';
 import { LexicalItem } from '../items/lexical-item.schema';
 import { addMark, ReadingDay } from '../reading/reading-day.schema';
 import { ReadingLog } from '../reading/reading-log.schema';
+import { Departures } from '../readers/departures';
 import { Reader } from '../readers/reader.schema';
+import { sweep } from '../readers/sweep';
 import { Retell } from '../retells/retell.schema';
 import { Sentence } from '../sentences/sentence.schema';
 import { OAuthTicket } from './schemas/oauth-ticket.schema';
@@ -46,6 +51,9 @@ export class ReaderMergeService {
     private readonly refreshTokens: Model<RefreshToken>,
     @InjectModel(OAuthTicket.name)
     private readonly tickets: Model<OAuthTicket>,
+    @InjectModel(Garden.name) private readonly gardens: Model<Garden>,
+    @Inject(GARDEN_RULES) private readonly rules: GardenRules,
+    private readonly departures: Departures,
   ) {}
 
   async absorb(anonymousId: string, intoId: string): Promise<void> {
@@ -67,23 +75,7 @@ export class ReaderMergeService {
     const carried = await readUsage(models, from, now);
     await readUsage(models, into, now);
 
-    await this.mergeItems(from, into);
-
-    /** 홈에 고정하는 책은 한 권뿐이다 — 옮겨 온 책은 고정을 풀고 원래 계정의 고정을 지킨다 */
-    await this.books.updateMany(
-      { readerId: from },
-      { $set: { readerId: into, pinned: false } },
-    );
-    await Promise.all([
-      this.sentences.updateMany(
-        { readerId: from },
-        { $set: { readerId: into } },
-      ),
-      this.asks.updateMany({ readerId: from }, { $set: { readerId: into } }),
-      this.retells.updateMany({ readerId: from }, { $set: { readerId: into } }),
-      this.logs.updateMany({ readerId: from }, { $set: { readerId: into } }),
-    ]);
-    await this.mergeDays(from, into);
+    await this.move(from, into);
 
     /**
      * 익명으로 쓴 몫은 로그인한 계정에 더한다 — 안 그러면 로그인이 몫을 새로 받는 길이
@@ -114,9 +106,102 @@ export class ReaderMergeService {
       this.refreshTokens.deleteMany({ readerId: from }),
       this.tickets.deleteMany({ readerId: from }),
     ]);
+    this.departures.merged(anonymousId, intoId);
     await this.readers.deleteOne({ _id: from });
+    /** 옮긴 뒤 익명 독자가 사라지기 전에 적은 것까지. 그보다 늦은 것은 적은 요청이 옮긴다. */
+    await this.moveLeftovers(anonymousId, intoId);
 
     this.log.log(`익명 독자를 합쳤어요: ${anonymousId} → ${intoId}`);
+  }
+
+  /**
+   * 이미 합친 익명 독자의 이름으로 늦게 적힌 것을 마저 옮긴다. 옮길 것이 없으면 아무 일도 없고,
+   * 여럿이 함께 불러도 잃지 않는다. **실패해도 던지지 않는다** — 익명 독자가 없어 다시 시도할 길이
+   * 없고, 로그인이나 담기까지 실패로 만들 일이 아니다. 옮기지 못한 것은 지우지 않고 남겨 둔다.
+   */
+  async moveLeftovers(anonymousId: string, intoId: string): Promise<void> {
+    const into = new Types.ObjectId(intoId);
+    try {
+      await this.move(new Types.ObjectId(anonymousId), into);
+      if (await this.readers.exists({ _id: into }).read('primary')) return;
+    } catch (error) {
+      this.log.error(
+        `합친 독자의 것이 남았을 수 있어요: ${error instanceof Error ? error.name : '?'}`,
+      );
+      return;
+    }
+    /** 합치는 사이 계정을 지웠으면 옮긴 것이 주인 없이 남는다 */
+    await sweep(
+      {
+        books: this.books,
+        sentences: this.sentences,
+        items: this.items,
+        asks: this.asks,
+        retells: this.retells,
+        logs: this.logs,
+        days: this.days,
+        gardens: this.gardens,
+        refreshTokens: this.refreshTokens,
+        tickets: this.tickets,
+      },
+      into,
+      this.log,
+    );
+  }
+
+  /** 독자의 기록을 모두 옮긴다. 도중에 끊기거나 함께 불려도 다시 하면 이어진다. */
+  private async move(from: Types.ObjectId, into: Types.ObjectId) {
+    await this.mergeItems(from, into);
+
+    /** 홈에 고정하는 책은 한 권뿐이다 — 옮겨 온 책은 고정을 풀고 원래 계정의 고정을 지킨다 */
+    await this.books.updateMany(
+      { readerId: from },
+      { $set: { readerId: into, pinned: false } },
+    );
+    await Promise.all([
+      this.sentences.updateMany(
+        { readerId: from },
+        { $set: { readerId: into } },
+      ),
+      this.asks.updateMany({ readerId: from }, { $set: { readerId: into } }),
+      this.retells.updateMany({ readerId: from }, { $set: { readerId: into } }),
+      this.moveLogs(from, into),
+    ]);
+    await this.mergeDays(from, into);
+    await mergeGardens(this.gardens, this.rules, from, into);
+  }
+
+  /**
+   * 쪽수를 옮긴다. (readerId, bookId, day)가 유일해서, 책을 옮긴 뒤 늦게 적은 쪽수는 이미 옮긴 줄과
+   * 부딪힌다 — 그때만 한 줄씩 보고 쪽수를 더한다.
+   */
+  private async moveLogs(
+    from: Types.ObjectId,
+    into: Types.ObjectId,
+  ): Promise<void> {
+    const mine = { readerId: from };
+    const theirs = { $set: { readerId: into } };
+    try {
+      await this.logs.updateMany(mine, theirs);
+      return;
+    } catch (error) {
+      if (!isDuplicate(error)) throw error;
+    }
+    for (const { _id, bookId, day } of await this.logs.find(mine)) {
+      try {
+        await this.logs.updateOne({ _id, ...mine }, theirs);
+      } catch (error) {
+        if (!isDuplicate(error)) throw error;
+        /** 지운 쪽만 더한다 — 여럿이 함께 옮겨도 두 번 더하지 않는다 */
+        const late = await this.logs.findOneAndDelete({ _id, ...mine });
+        if (!late) continue;
+        await this.logs.updateOne(
+          { readerId: into, bookId, day },
+          { $inc: { pages: late.pages } },
+          { upsert: true },
+        );
+      }
+    }
   }
 
   /**
@@ -133,7 +218,8 @@ export class ReaderMergeService {
       for (const { source, bookId, recordedAt } of marks) {
         await addMark(this.days, into, day, { source, bookId, recordedAt });
       }
-      await this.days.deleteOne({ _id });
+      /** 그 사이 표시가 더 달렸으면 두고, 단 쪽이 다시 옮긴다(`LateWritesInterceptor`) */
+      await this.days.deleteOne({ _id, marks: { $size: marks.length } });
     }
   }
 
@@ -155,7 +241,7 @@ export class ReaderMergeService {
 
       if (!existing) {
         await this.items.updateOne(
-          { _id: item._id },
+          { _id: item._id, readerId: from },
           { $set: { readerId: into } },
         );
         continue;
@@ -183,7 +269,15 @@ export class ReaderMergeService {
         { 'confusedWith.itemId': item._id },
         { $set: { 'confusedWith.itemId': existing._id } },
       );
-      await this.items.deleteOne({ _id: item._id });
+      /** `existing`이 함께 부른 다른 쪽이 방금 옮긴 이 표현일 수 있다 — 아직 익명의 것일 때만 지운다 */
+      await this.items.deleteOne({
+        _id: item._id,
+        readerId: from,
+        encounters: { $size: item.encounters.length },
+      });
     }
   }
 }
+
+const isDuplicate = (error: unknown) =>
+  (error as { code?: number }).code === 11000;

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AccountDeletionService } from './account-deletion.service';
+import { Departures } from './departures';
 
 /** 호출 순서를 남기는 가짜 모델 — deleteMany/deleteOne이 무엇으로 불렸는지만 본다 */
 function fakeModel(name: string, calls: string[], failWith?: Error) {
@@ -32,6 +33,7 @@ function build(
     retells: make('retells'),
     logs: make('logs'),
     days: make('days'),
+    gardens: make('gardens'),
     refreshTokens: make('refreshTokens'),
     tickets: make('tickets'),
     readers: make('readers'),
@@ -66,6 +68,8 @@ function build(
     models.tickets as never,
     models.readers as never,
     apple as never,
+    models.gardens as never,
+    new Departures(),
   );
   return { service, models, calls, err, apple };
 }
@@ -92,23 +96,56 @@ describe('AccountDeletionService', () => {
       models.days,
       models.refreshTokens,
       models.tickets,
+      models.gardens,
     ];
     for (const model of owned) {
-      expect(model.deleteMany).toHaveBeenCalledTimes(1);
-      const [filter] = model.deleteMany.mock.calls[0] as unknown as [
+      /** 독자를 지우기 전에 한 번, 지운 뒤에 한 번 */
+      expect(model.deleteMany).toHaveBeenCalledTimes(2);
+      for (const [filter] of model.deleteMany.mock.calls as unknown as [
         { readerId: Types.ObjectId },
-      ];
-      /** 필터가 이 독자 하나로 좁혀져 있어야 한다 — 비면 컬렉션을 통째로 지운다 */
-      expect(Object.keys(filter)).toEqual(['readerId']);
-      expect(filter.readerId.toString()).toBe(readerId);
+      ][]) {
+        /** 필터가 이 독자 하나로 좁혀져 있어야 한다 — 비면 컬렉션을 통째로 지운다 */
+        expect(Object.keys(filter)).toEqual(['readerId']);
+        expect(filter.readerId.toString()).toBe(readerId);
+      }
     }
   });
 
-  it('독자 문서는 나머지가 다 끝난 뒤 맨 마지막에 지운다', async () => {
+  it.each(['', undefined, null, '없는 값', {}])(
+    '식별값이 %p이면 아무것도 지우지 않는다',
+    async (empty) => {
+      const { service, calls, apple } = build();
+      await expect(service.remove(empty as string)).rejects.toThrow();
+      expect(calls).toEqual([]);
+      expect(apple.enabled).not.toHaveBeenCalled();
+    },
+  );
+
+  it('독자를 지운 뒤의 정리가 실패해도 삭제는 성공이고, 누구인지 없이 기록한다', async () => {
+    const { service, models, calls } = build();
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    for (const model of [models.days, models.books]) {
+      model.deleteMany
+        .mockImplementationOnce((filter) => Promise.resolve({ filter }))
+        .mockRejectedValueOnce(new Error(`${readerId}를 지우지 못함`));
+    }
+    await expect(service.remove(readerId)).resolves.toBeUndefined();
+    expect(calls.filter((call) => call === 'gardens.deleteMany')).toHaveLength(
+      2,
+    );
+    expect(error.mock.calls).toEqual([
+      ['없는 독자의 것이 남았을 수 있어요: books(Error), days(Error)'],
+    ]);
+    error.mockRestore();
+  });
+
+  it('독자 문서는 나머지가 다 끝난 뒤 지우고, 그 사이 생긴 것을 한 번 더 지운다', async () => {
     const { service, models, calls } = build();
     await service.remove(readerId);
 
-    expect(calls[calls.length - 1]).toBe('readers.deleteOne');
+    const at = calls.indexOf('readers.deleteOne');
+    expect(at).toBe(10);
+    expect(calls.slice(at + 1)).toEqual(calls.slice(0, at));
     expect(calls.filter((c) => c === 'readers.deleteOne')).toHaveLength(1);
     const [filter] = models.readers.deleteOne.mock.calls[0] as unknown as [
       { _id: Types.ObjectId },
