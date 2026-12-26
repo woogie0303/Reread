@@ -47,8 +47,7 @@ export const GARDEN_RULES = Symbol('GARDEN_RULES');
 /** 마당 상점의 규칙은 여기서만 정한다. 앱에는 `GET /garden`으로 간다. */
 export const gardenRules: GardenRules = {
   perDay: 1,
-  /** 상점이 나오는 날의 이레 전. 내는 날이 정해지면 맞춘다. */
-  seedsFrom: '2026-12-17',
+  seedsFrom: '2026-12-20',
   house: { usesDay: false, price: 0 },
 
   /** 2026-12-24에 확정한 시안의 값 */
