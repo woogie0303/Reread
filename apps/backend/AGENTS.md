@@ -190,7 +190,7 @@ GET    /api/features              앱을 새로 내지 않고 켜고 끄는 기�
 
 GET    /api/readers/me            프로필. booksFinished는 책장의 다 읽은 책 수다(저장된 숫자가 더 크면 그 숫자)
 PATCH  /api/readers/me            닉네임. booksFinished도 받지만 책장에서 센 수보다 작으면 보이지 않는다
-DELETE /api/readers/me            계정 삭제 — 책·문장·표현·질문·읽은 기록·토큰 전부. 204, 몇 번 불러도 같다
+DELETE /api/readers/me            계정 삭제 — 책·문장·표현·질문·읽은 기록·마당·토큰 전부. 204, 몇 번 불러도 같다
 
 GET    /api/books/search ?q=       책 검색 — 한글은 카카오, 그 밖은 Open Library. :id보다 먼저 선언
                                   검색 결과에는 genre가 없다 — 등록 화면에서 독자가 고른다
@@ -202,7 +202,8 @@ POST   /api/books/:id/finish      다 읽음 — 진도는 옮기지 않는다. 
 POST   /api/books/:id/stop        그만 읽기 — 문장과 기록은 남는다. 다 읽은 책이면 400
 POST   /api/books/:id/resume      읽는 중으로 되돌리기
 POST   /api/books/:id/reread      다 읽은 책을 처음부터 다시 — 지난 완독은 pastReads에 남는다
-DELETE /api/books/:id             문장·그 문장들의 질문·그 책에서만 만난 표현·쪽수까지 함께 지운다. 읽은 날은 남는다
+DELETE /api/books/:id             문장·그 문장들의 질문·그 책에서만 만난 표현·쪽수까지 함께 지운다. 읽은 날은 남는다.
+                                  이 책으로 놓은 집은 남고 책의 식별값만 지운다
 
 GET    /api/sentences ?bookId= &liked=
 POST   /api/sentences
@@ -228,10 +229,16 @@ GET    /api/reading/week          이레치 하루하루 · readDays(읽은 날 
 GET    /api/reading/range         달력이 오갈 수 있는 달 — 가입한 달(기록이 더 앞서면 그 달)부터 이번 달(또는 마지막 기록의 달)까지
 GET    /api/reading/days ?year= &month=  그 달 1일부터 마지막 날까지 { day, date, pages, read, sources }
 GET    /api/reading/year ?year=   그 해의 읽은 날만, 날짜순. 한 칸의 모양은 days와 같다
-GET    /api/reading/recent        언제였든 가장 최근에 읽은 서른 날, 날짜순
 POST   /api/reading/days          { day, bookId? } 쪽수 없이 읽은 날로 표시 — 오늘이거나 지난 이레. 하루에 하나
 DELETE /api/reading/days/:day     직접 누른 표시만 뗀다 — 쪽수나 문장으로 생긴 표시는 남는다
 GET    /api/reading/genres        지금까지 읽은 쪽수를 책의 genre로 묶어서 — 장르 없는 책은 '장르 없음'
+
+GET    /api/garden                마당 전체 { today, lastReadOn, seeds, readDays, placedToday, size, shelf, items, shop, houses }.
+                                  lastReadOn은 마지막으로 읽은 날(없으면 null). 규칙은 `garden/garden.rules.ts` 한 곳
+POST   /api/garden/items          { id, kind, x, z, turn, price, book? } 하나 놓기. id는 앱이 만든 UUID — 같은 id는 몇 번을 보내도 하나.
+                                  못 놓으면 409와 reason, 지금 마당(garden)
+PATCH  /api/garden/items/:id      { x, z, turn } 옮기기와 돌리기. 씨앗도 하루의 몫도 쓰지 않는다
+PATCH  /api/garden/shelf          { x, z, turn } 책장 옮기기. 두 칸을 차지하고, 옮긴 독자만 저장한다
 
 POST   /api/retells                옮겨 적은 글을 남긴다
 GET    /api/retells ?bookId=
@@ -247,6 +254,8 @@ POST   /api/items/:id/encounters/remove   { sentenceIds } 고른 문장들에서
 DELETE /api/items/:id/encounters/:sentenceId
 DELETE /api/items/:id
 ```
+
+`FEATURE_GARDEN`이 꺼져 있으면 마당에 놓기와 옮기기는 409(`off`)다.
 
 `POST /api/items`의 답에 `reencountered`와 `gapDays`가 실린다. 며칠을 "2개월 만에"
 같은 말로 옮기는 일은 앱이 한다 — 서버는 사실만 준다.

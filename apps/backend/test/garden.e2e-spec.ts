@@ -230,63 +230,6 @@ describe('마당 (e2e)', () => {
     expect(await list()).toEqual(before);
   });
 
-  describe('가장 최근에 읽은 서른 날', () => {
-    const recent = () => call<ReadingDayView[]>('get', '/reading/recent');
-    const read = async (day: string, how: 'mark' | 'pages') =>
-      how === 'mark'
-        ? days.create({
-            readerId: owner(),
-            day,
-            marks: [{ source: 'button', recordedAt: new Date() }],
-          })
-        : logs.create({
-            readerId: owner(),
-            bookId: new Types.ObjectId(),
-            day: logDayOf(day),
-            pages: 3,
-          });
-
-    it('해가 바뀌어도, 여러 해에 흩어져도 서른 날이고 한 해치와 같은 값이다', async () => {
-      /** 세 해에 열한 날씩 서른세 날 — 쪽수와 표시가 번갈아 있다 */
-      const all = ['2021', '2023', '2024'].flatMap((y) =>
-        Array.from({ length: 11 }, (_, i) =>
-          i === 10 ? `${y}-12-31` : `${y}-01-${String(i + 1).padStart(2, '0')}`,
-        ),
-      );
-      for (const [i, day] of all.entries()) {
-        await read(day, i % 2 ? 'mark' : 'pages');
-      }
-      /** 한 날에 둘 다 있어도 하루다 */
-      await read('2024-12-31', 'mark');
-      /** 취소한 날과 0쪽은 읽은 날이 아니다 */
-      await days.create({ readerId: owner(), day: '2024-06-01', marks: [] });
-      await logs.create({
-        readerId: owner(),
-        bookId: new Types.ObjectId(),
-        day: logDayOf('2024-06-02'),
-        pages: 0,
-      });
-
-      const got = await recent();
-      expect(got.map(({ day }) => day)).toEqual(all.slice(-30));
-      expect(got.at(-1)).toMatchObject({
-        pages: 3,
-        read: true,
-        sources: ['pages', 'button'],
-      });
-      const years = await Promise.all(
-        [2021, 2023, 2024].map((y) =>
-          call<ReadingDayView[]>('get', `/reading/year?year=${y}`),
-        ),
-      );
-      expect(got).toEqual(years.flat().slice(-30));
-    });
-
-    it('읽은 날이 없으면 비어 있다', async () => {
-      expect(await recent()).toEqual([]);
-    });
-  });
-
   describe('한 해의 읽은 날', () => {
     const year = (value: number | string, status?: number) =>
       call<ReadingDayView[]>(

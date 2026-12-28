@@ -46,12 +46,6 @@ export class ReadingController {
     return this.reading.month(readerId, query.year, query.month);
   }
 
-  /** 언제였든 가장 최근에 읽은 서른 날 */
-  @Get('recent')
-  recent(@CurrentReader() readerId: string) {
-    return this.reading.recent(readerId);
-  }
-
   /** ?year= — 그 해의 읽은 날만 */
   @Get('year')
   year(@CurrentReader() readerId: string, @Query() query: ReadingYearQuery) {

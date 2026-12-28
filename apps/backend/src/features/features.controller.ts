@@ -6,6 +6,10 @@ export type Features = {
   garden: boolean;
 };
 
+/** 상점에 저장하는 일도 이 값을 본다 */
+export const gardenOn = (config: ConfigService) =>
+  config.get<string>('FEATURE_GARDEN') === 'true';
+
 /**
  * 앱을 새로 내지 않고 기능을 켜고 끄는 값. 환경 변수로만 정하고 독자마다 다르지 않다.
  * 정확히 `true`일 때만 켠다 — 값이 없거나 잘못 적혔을 때 덜 된 기능이 열리면 안 된다.
@@ -25,6 +29,6 @@ export class FeaturesController implements OnModuleInit {
 
   @Get()
   get(): Features {
-    return { garden: this.config.get<string>('FEATURE_GARDEN') === 'true' };
+    return { garden: gardenOn(this.config) };
   }
 }

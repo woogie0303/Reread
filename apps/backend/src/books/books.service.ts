@@ -10,6 +10,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Ask } from '../asks/ask.schema';
 import { assertPageInBook } from '../common/page-in-book';
 import { dayIn, type Day } from '../common/time-zone';
+import { Garden } from '../garden/garden.schema';
+import { forgetBookInGarden } from '../garden/garden.store';
 import { LexicalItem } from '../items/lexical-item.schema';
 import { ReadingService } from '../reading/reading.service';
 import { Sentence } from '../sentences/sentence.schema';
@@ -53,6 +55,7 @@ export class BooksService {
     @InjectModel(LexicalItem.name) private readonly items: Model<LexicalItem>,
     @InjectModel(Ask.name) private readonly asks: Model<Ask>,
     private readonly reading: ReadingService,
+    @InjectModel(Garden.name) private readonly gardens: Model<Garden>,
   ) {}
 
   /**
@@ -418,6 +421,7 @@ export class BooksService {
    * 그 문장을 가리키던 만남도 지워야 하고, 만남이 하나도 남지 않은 어휘 항목은
    * 그때 함께 지운다 — 어디서 만났는지 말할 수 없는 항목은 서랍에서 할 말이
    * 없기 때문이다. 그 책의 쪽수 기록도 지우지만, 읽은 날은 남는다.
+   * 이 책으로 놓은 집도 남고, 어느 책이었는지만 지운다.
    */
   remove(readerId: string, id: string): Promise<{ deletedSentences: number }> {
     return this.inTurn(readerId, id, () => this.applyRemove(readerId, id));
@@ -446,7 +450,10 @@ export class BooksService {
     });
     await this.sentences.deleteMany({ _id: { $in: sentenceIds } });
     await this.reading.forgetBook(readerId, String(book._id));
+    /** 앞의 것은 끊겨도 다시 할 수 있게, 뒤의 것은 그 사이 놓인 집을 위해서다 */
+    await forgetBookInGarden(this.gardens, owner, book._id);
     await this.books.deleteOne({ _id: book._id });
+    await forgetBookInGarden(this.gardens, owner, book._id);
 
     return { deletedSentences: sentenceIds.length };
   }

@@ -57,10 +57,11 @@ export type ReadingWeek = {
 const WINDOW = 7;
 /** 연속을 거슬러 볼 만큼만 */
 const LOOKBACK = 400;
-/** 홈의 마당에 서는 날 수 */
-export const RECENT_DAYS = 30;
 /** 며칠 전까지 채울 수 있는지 */
 export const BACKFILL_DAYS = 7;
+
+/** 어느 책에 쪽수를 적은 하루. 책과 하루마다 하나다. */
+export type PagesDay = { day: Day; at?: Date };
 
 @Injectable()
 export class ReadingService {
@@ -382,39 +383,43 @@ export class ReadingService {
     return days.filter((day) => day.read);
   }
 
-  /**
-   * 가장 최근에 읽은 서른 날, 날짜순으로. 해나 달로 자르지 않는다 — 1월 1일에도, 여러 해를 쉰
-   * 독자에게도 홈의 마당이 비지 않아야 한다.
-   *
-   * 쪽수와 표시에서 각각 가장 늦은 서른 날씩만 보면 된다. 합친 뒤 서른 번째 안에 드는 날은 어느
-   * 한쪽에서도 서른 번째 안에 있다.
-   */
-  async recent(readerId: string): Promise<ReadingDayView[]> {
+  /** 지금까지 읽은 날 전부, 오래된 날부터 */
+  async readDays(readerId: string): Promise<Day[]> {
     const owner = new Types.ObjectId(readerId);
     const [logged, marked] = await Promise.all([
       this.logs.aggregate<{ _id: Day }>([
         { $match: { readerId: owner, pages: { $gt: 0 } } },
         { $group: { _id: LOG_DAY } },
-        { $sort: { _id: -1 } },
-        { $limit: RECENT_DAYS },
       ]),
       this.days
         .find({ readerId: owner, 'marks.0': { $exists: true } }, { day: 1 })
-        .sort({ day: -1 })
-        .limit(RECENT_DAYS)
         .lean(),
     ]);
-    const found = [
-      ...new Set([
-        ...logged.map((row) => row._id),
-        ...marked.map((row) => row.day),
-      ]),
-    ]
-      .sort()
-      .slice(-RECENT_DAYS);
-    if (!found.length) return [];
-    const views = await this.views(owner, found[0], found[found.length - 1]);
-    return views.filter((view) => view.read);
+    const found = new Set([
+      ...logged.map((row) => row._id),
+      ...marked.map((row) => row.day),
+    ]);
+    return [...found].sort();
+  }
+
+  /** 책마다 쪽수를 적은 날과 처음 적은 시각 */
+  async pagesByBook(
+    owner: Types.ObjectId,
+    bookIds: Types.ObjectId[],
+  ): Promise<Map<string, PagesDay[]>> {
+    const rows = await this.logs
+      .find(
+        { readerId: owner, bookId: { $in: bookIds }, pages: { $gt: 0 } },
+        { bookId: 1, day: 1, createdAt: 1 },
+      )
+      .lean<{ bookId: Types.ObjectId; day: Date; createdAt?: Date }[]>();
+    const byBook = new Map<string, PagesDay[]>();
+    for (const { bookId, day, createdAt } of rows) {
+      const days = byBook.get(String(bookId)) ?? [];
+      days.push({ day: dayOfLog(day), at: createdAt });
+      byBook.set(String(bookId), days);
+    }
+    return byBook;
   }
 
   private async day(owner: Types.ObjectId, day: Day): Promise<ReadingDayView> {
