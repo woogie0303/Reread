@@ -182,6 +182,14 @@ shared/       토큰 · 타입 램프 · 아이콘 · API 클라이언트 · 조
 - 문장을 담으며 보내는 진도는 화면이 떠난 뒤에 실패할 수 있다. 그래서 `usePatchProgress`의
   `onError`는 `mutate`가 아니라 훅에 넘기고, 토스트로 알린다.
 
+## 시작 화면
+
+- 앱이 열리는 동안 새싹이 'Reread'를 밟고 다닌다. 네이티브 모듈 `modules/launch-hop`이 그리고, JS에는 그리는
+  코드가 없다. 걷는 것은 `Gate`의 `SplashScreen.hideAsync()`이고, 준비되면 뛰던 중이라도 바로 걷는다.
+  겹쳐 넘기지(`fade`) 않는다. 마당이 뜨는 동안 화면이 굳으면 옛 그림이 홈 위에 비쳐 남는다.
+- iOS가 맨 처음 보이는 멈춘 그림(`assets/images/icons/splash-icon.png`)은 모듈의 두 그림을 겹친 것과 같다.
+  하나를 바꾸면 셋을 함께 바꾸고, `plugins/with-splash-image-name.js`의 이름도 바꾼다.
+
 ## 홈 화면 위젯
 
 - 위젯은 `widget/`(SwiftUI)이고, `ios/`가 저장소에 없어서 `plugins/with-home-widget.js`가 prebuild 때 타깃

@@ -3,6 +3,7 @@ import {
   TextInput,
   type StyleProp,
   type TextStyle,
+  useWindowDimensions,
 } from 'react-native';
 
 import { color, type } from '../config';
@@ -36,6 +37,16 @@ export function PageInput({
   onFocus?: () => void;
   style?: StyleProp<TextStyle>;
 }) {
+  /**
+   * 칸이 글에 딱 맞으면 iOS가 커서 자리를 내느라 글을 왼쪽으로 밀어 'p'가 잘린다. 글자
+   * 크기와 자릿수에 맞춰 커서가 설 폭까지 잡는다.
+   */
+  const size = (type.label2.fontSize ?? 13) * useWindowDimensions().fontScale;
+  const minWidth = Math.max(
+    52,
+    Math.ceil(size * (1 + 0.66 * value.length)) + 4,
+  );
+
   return (
     <TextInput
       value={`${PREFIX}${value}`}
@@ -45,7 +56,7 @@ export function PageInput({
       maxLength={PREFIX.length + 5}
       selectTextOnFocus={Boolean(value)}
       accessibilityLabel="몇 쪽인지"
-      style={[styles.input, warn ? styles.warn : null, style]}
+      style={[styles.input, { minWidth }, warn ? styles.warn : null, style]}
     />
   );
 }
@@ -55,7 +66,6 @@ const styles = StyleSheet.create({
     fontSize: type.label2.fontSize,
     fontWeight: '700',
     color: color.primaryText,
-    minWidth: 52,
     padding: 0,
   },
   warn: { color: color.status.cautionary },
