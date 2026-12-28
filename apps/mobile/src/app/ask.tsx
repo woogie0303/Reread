@@ -38,6 +38,7 @@ import {
   ToastHost,
   showToast,
 } from '@/shared/ui';
+import { draftOf, dropDraft, keepDraft } from '@/widgets/ask/model/drafts';
 import { SentenceField } from '@/widgets/ask/ui/sentence-field';
 import { WordPicker } from '@/widgets/ask/ui/word-picker';
 import { useOpenScan } from '@/widgets/capture/lib/use-open-scan';
@@ -80,8 +81,27 @@ export default function AskScreen() {
   /** 담아둔 문장을 묻는 길 — 글은 그 문장 그대로다 */
   const saved = useGetSentence(params.sentenceId);
   const fixed = Boolean(params.sentenceId);
-  /** 찍어온 쪽에서 고른 문장이 있으면 그걸로 시작한다 */
-  const [typed, setTyped] = useState(params.text ?? '');
+
+  const { data: quota } = useGetAskQuota();
+  const { data: current } = useCurrentBook();
+  const { data: chosen } = useGetBook(params.bookId);
+  const book = chosen ?? current?.book;
+
+  /** 이 책에 적다가 닫은 글이 있으면 이어서 적는다. 적기 시작하면 적은 것이 앞선다 */
+  const draftKey = params.bookId ?? current?.book.id;
+  const draft = fixed ? undefined : draftOf(draftKey);
+  const [textEdit, setText] = useState<string | undefined>(params.text);
+  const [pageEdit, setPageText] = useState<string | undefined>(params.page);
+  const typed = textEdit ?? draft?.text ?? '';
+  const pageText = pageEdit ?? draft?.page ?? '';
+  const changeText = (text: string) => {
+    setText(text);
+    keepDraft(draftKey, { text, page: pageText });
+  };
+  const changePage = (page: string) => {
+    setPageText(page);
+    keepDraft(draftKey, { text: typed, page });
+  };
   const sentence = fixed ? (saved.data?.text ?? '') : typed;
 
   /**
@@ -101,10 +121,6 @@ export default function AskScreen() {
   /** 글을 고치면 단어 자리가 바뀐다 — 고른 것을 풀어야 엉뚱한 단어가 칠해지지 않는다 */
   useEffect(() => clearPicks(), [sentence, clearPicks]);
 
-  const { data: quota } = useGetAskQuota();
-  const { data: current } = useCurrentBook();
-  const { data: chosen } = useGetBook(params.bookId);
-  const book = chosen ?? current?.book;
   /**
    * 쪽수는 꼭 적는다 — 나중에 이 문장을 다시 찾을 때 붙잡을 곳이 쪽수뿐이다.
    * 미리 채워 두지 않는다. 지난번 쪽이 들어 있으면 확인도 없이 그대로 담긴다.
@@ -116,8 +132,6 @@ export default function AskScreen() {
       : undefined) ??
     book?.currentPage ??
     0;
-  const [pageEdit, setPageText] = useState<string | undefined>(params.page);
-  const pageText = pageEdit ?? '';
   const typedPage = Number(pageText);
   /** 책에 없는 쪽은 쪽이 아니다 — 아래 글이 이유를 말하고, 서버도 한 번 더 막는다 */
   const tooFar = Boolean(book?.pages && typedPage > book.pages);
@@ -168,7 +182,10 @@ export default function AskScreen() {
               })),
             },
       );
-      if (!fixed) recordPage();
+      if (!fixed) {
+        dropDraft(draftKey);
+        recordPage();
+      }
       if (view?.ask.status === 'answered' && view.sentence && fixed) {
         /**
          * 담아둔 문장을 다시 물었으면 그 문장 화면이 이미 이 모달 아래에 있다. 새로 쌓지
@@ -192,7 +209,10 @@ export default function AskScreen() {
       if (!(error instanceof Unauthenticated))
         Alert.alert(failure.title, failure.message);
       /** 늦은 것일 뿐 문장은 담겨 있다 — 기다리는 문장으로 보낸다 */
-      if (failure.saved) router.replace('/pending');
+      if (failure.saved) {
+        if (!fixed) dropDraft(draftKey);
+        router.replace('/pending');
+      }
     }
   };
 
@@ -208,6 +228,7 @@ export default function AskScreen() {
         text: sentence.trim(),
         page,
       });
+      dropDraft(draftKey);
       recordPage();
       router.replace({
         pathname: '/book/[id]',
@@ -234,7 +255,10 @@ export default function AskScreen() {
         onLeadingPress={() => router.back()}
         title="질문"
         trailing={
-          <AppText style={[styles.quota, left === 0 ? styles.quotaOut : null]}>
+          <AppText
+            maxFontSizeMultiplier={1.6}
+            style={[styles.quota, left === 0 ? styles.quotaOut : null]}
+          >
             이번 달 {usagePercent(quota?.ratio)}% 사용
           </AppText>
         }
@@ -249,10 +273,10 @@ export default function AskScreen() {
         {fixed ? null : (
           <SentenceField
             value={typed}
-            onChangeText={setTyped}
+            onChangeText={changeText}
             onCapture={() => openScan(book?.id, { replace: true })}
             page={pageText}
-            onChangePage={setPageText}
+            onChangePage={changePage}
           />
         )}
         {/* 버튼이 흐려진 이유는 버튼이 아니라 여기가 말한다 */}
@@ -281,6 +305,9 @@ export default function AskScreen() {
         ) : null}
       </ScrollView>
 
+      {!fixed && surfaces.length && !pageText ? (
+        <AppText style={styles.whyNot}>쪽수를 적으면 물어볼 수 있어요</AppText>
+      ) : null}
       <View style={[styles.footer, { paddingBottom: insets.bottom + 10 }]}>
         {/* 질문 시트(`AskSheet`)와 같은 모양 — 넓은 쪽이 묻기, 좁은 쪽(하트)이 그냥 담기 */}
         <ActionButton
@@ -331,6 +358,12 @@ const styles = StyleSheet.create({
   },
 
   needPage: { ...type.label2, color: color.status.cautionary },
+  whyNot: {
+    ...type.label2,
+    paddingHorizontal: gutter,
+    paddingTop: 10,
+    color: color.text.secondary,
+  },
   pick: { gap: 14 },
   pickTitle: { ...type.body2, fontWeight: '700', color: color.text.primary },
   footer: {

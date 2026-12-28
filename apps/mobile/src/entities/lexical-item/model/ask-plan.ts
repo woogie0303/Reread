@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { dayKey } from '@/shared/lib/date';
 import { readDevice, writeDevice } from '@/shared/lib/device-store';
+import { useToday } from '@/shared/lib/use-today';
 import { ASK_PLAN_KEY, onReaderCleared } from '@/shared/session/device-keys';
 import { useGetItems, type ItemSummary } from '../api/item.queries';
 import { planAsks, type AskPlan } from '../lib/ask-plan';
@@ -83,7 +84,7 @@ export const useAskPlan = () => useSyncExternalStore(subscribe, () => plan);
 export function useTodayAsk() {
   const { data: items } = useGetItems();
   const current = useAskPlan();
-  const today = dayKey();
+  const today = useToday();
   const id = current?.days.find((row) => row.day === today)?.item;
   return {
     ask: items?.find((item) => item.id === id),

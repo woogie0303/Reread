@@ -50,18 +50,6 @@ export function useGetReadingWeek() {
   });
 }
 
-/** 가장 최근에 읽은 서른 날('YYYY-MM-DD'), 오래된 날부터. 홈의 마당이 쓴다. */
-export function useGetRecentDays({ enabled }: { enabled: boolean }) {
-  return useQuery({
-    queryKey: [...readingKey, 'recent'],
-    enabled,
-    queryFn: async () =>
-      (await api<ApiReadingDay[]>('/reading/recent')).map(
-        (row) => row.day ?? dayKey(new Date(row.date)),
-      ),
-  });
-}
-
 export function useGetGenreStats() {
   return useQuery({
     queryKey: [...readingKey, 'genres'],

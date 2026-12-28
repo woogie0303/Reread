@@ -104,7 +104,7 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              {slide.preview(i === index)}
+              <Fit>{slide.preview(i === index)}</Fit>
             </LinearGradient>
             <View style={styles.copy}>
               <AppText maxFontSizeMultiplier={1.4} style={styles.title}>
@@ -142,6 +142,26 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
   );
 }
 
+/** 낮은 화면에서는 그림을 잘라 내지 않고 통째로 줄인다 */
+function Fit({ children }: { children: ReactElement }) {
+  const [room, setRoom] = useState(0);
+  const [height, setHeight] = useState(0);
+  const scale = room && height ? Math.min(1, room / height) : 1;
+  return (
+    <View
+      style={styles.fit}
+      onLayout={(e) => setRoom(e.nativeEvent.layout.height)}
+    >
+      <View
+        style={[styles.whole, { transform: [{ scale }] }]}
+        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
 
@@ -170,6 +190,9 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     overflow: 'hidden',
   },
+  fit: { flex: 1, justifyContent: 'center', marginVertical: 14 },
+  /** 자리가 모자라도 제 높이를 지켜야 얼마나 줄일지 안다 */
+  whole: { flexShrink: 0 },
   copy: { gap: 10, paddingHorizontal: 8, paddingBottom: 16 },
   title: { ...type.title2, color: color.text.primary },
   body: { ...type.body2, color: color.text.secondary },

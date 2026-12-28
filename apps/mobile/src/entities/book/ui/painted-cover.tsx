@@ -28,6 +28,7 @@ export const PaintedCover = memo(function PaintedCover({
   author,
   art,
   blank,
+  untitled,
   width,
   height,
 }: {
@@ -37,6 +38,8 @@ export const PaintedCover = memo(function PaintedCover({
   art?: number;
   /** 아직 담지 않아 번호가 없는 책 — 담은 뒤에 바뀔 그림을 미리 보이지 않는다 */
   blank?: boolean;
+  /** 제목을 적지 않는다 — 위젯에서 책 제목을 숨길 때 */
+  untitled?: boolean;
   width: number;
   height: number;
 }) {
@@ -71,7 +74,7 @@ export const PaintedCover = memo(function PaintedCover({
         /** 그림이 바뀌면 새로 그린다 — 다시 쓰면 앞 그림의 옮긴 자리가 남아 어긋난다 */
         <SvgXml key={xml} xml={xml} width={width} height={height} />
       )}
-      {plain || !name ? null : (
+      {plain || untitled || !name ? null : (
         <Text
           allowFontScaling={false}
           numberOfLines={fitted.lines}

@@ -1,21 +1,27 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { ReadingRecord } from '@/entities/reading/model/types';
 import { color, type } from '@/shared/config';
 import { dayLabel, weekdayOf } from '@/shared/lib/date';
 import { AppText, Icon, Tap } from '@/shared/ui';
 
-const TRACK = 90;
+/** 가장 긴 막대. 큰 화면에서 아래가 비지 않게 화면 높이를 따른다. */
+const useTrack = () => {
+  const { height } = useWindowDimensions();
+  return Math.round(Math.min(240, Math.max(140, height * 0.26)));
+};
 /** 큰 글자에서도 이름표가 제 칸을 넘지 않게 */
 const MAX_SCALE = 1.25;
 
 function Bar({
   ratio,
+  track,
   width,
   picked,
 }: {
   /** 이 기간에 가장 많이 읽은 것에 견준 양 */
   ratio: number;
+  track: number;
   width: number;
   picked?: boolean;
 }) {
@@ -24,7 +30,7 @@ function Bar({
       style={{
         width,
         /** 쪽수 없이 읽은 날도 낮은 막대로 선다 */
-        height: Math.max(width, ratio * TRACK),
+        height: Math.max(width, ratio * track),
         borderRadius: width / 2,
         backgroundColor: color.read.fill,
         boxShadow: `inset 0px -3px 0px ${color.read.edge}${
@@ -57,9 +63,10 @@ export function WeekBars({
   picked,
   onPick,
 }: DayBarsProps & { fillable: ReadonlySet<string> }) {
+  const track = useTrack();
   const most = mostOf(days.map((day) => records.get(day)?.pages ?? 0));
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, { height: track + 32 }]}>
       {days.map((day) => {
         const record = records.get(day);
         const open = !record && fillable.has(day);
@@ -80,6 +87,7 @@ export function WeekBars({
             {record ? (
               <Bar
                 ratio={record.pages / most}
+                track={track}
                 width={18}
                 picked={day === picked}
               />
@@ -111,6 +119,7 @@ export function MonthBars({
   picked,
   onPick,
 }: DayBarsProps) {
+  const track = useTrack();
   const most = mostOf(days.map((day) => records.get(day)?.pages ?? 0));
   const nearest = (index: number) =>
     [0, -1, 1, -2, 2]
@@ -118,7 +127,7 @@ export function MonthBars({
       .find((day) => day && records.has(day));
   return (
     <View>
-      <View style={[styles.row, styles.month]}>
+      <View style={[styles.row, { height: track + 6 }]}>
         {days.map((day, i) => {
           const record = records.get(day);
           const target = nearest(i);
@@ -137,6 +146,7 @@ export function MonthBars({
               {record ? (
                 <Bar
                   ratio={record.pages / most}
+                  track={track}
                   width={7}
                   picked={day === picked}
                 />
@@ -178,6 +188,7 @@ export function YearBars({
   today: string;
   onOpen: (month: number) => void;
 }) {
+  const track = useTrack();
   const months = Array.from({ length: 12 }, () => ({ days: 0, pages: 0 }));
   for (const { day, pages } of records.values()) {
     const month = months[Number(day.slice(5, 7)) - 1];
@@ -186,7 +197,7 @@ export function YearBars({
   }
   const most = mostOf(months.map((month) => month.pages));
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, { height: track + 32 }]}>
       {months.map(({ days, pages }, i) => {
         const now = today.startsWith(
           `${year}-${String(i + 1).padStart(2, '0')}`,
@@ -201,7 +212,9 @@ export function YearBars({
             accessibilityLabel={`${i + 1}월, ${days}일${pages ? `, ${pages.toLocaleString()}쪽` : ''}`}
             accessibilityHint="이 달 보기"
           >
-            {days ? <Bar ratio={pages / most} width={14} /> : null}
+            {days ? (
+              <Bar ratio={pages / most} track={track} width={14} />
+            ) : null}
             <AppText
               maxFontSizeMultiplier={1}
               numberOfLines={1}
@@ -217,8 +230,7 @@ export function YearBars({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', height: TRACK + 32 },
-  month: { height: TRACK + 6 },
+  row: { flexDirection: 'row' },
   column: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   none: {
     width: 14,

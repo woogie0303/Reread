@@ -15,6 +15,7 @@ import {
   usePostRemoveEncounters,
 } from '@/entities/lexical-item/api/item.api';
 import { isUnreachable } from '@/shared/api/client';
+import { saidBy } from '@/shared/lib/spoken';
 import { color, gutter, type } from '@/shared/config';
 import { alertFailure } from '@/shared/lib/alert-failure';
 import {
@@ -202,7 +203,7 @@ export default function ItemScreen() {
           <LoadFailed error={error} onRetry={refetch} />
         ) : (
           <AppText style={styles.missing}>
-            {error?.message ?? '담아둔 표현을 찾지 못했어요.'}
+            {saidBy(error, '담아둔 표현을 찾지 못했어요.')}
           </AppText>
         )}
       </ScrollView>

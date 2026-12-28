@@ -1,10 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useGetBooks } from '@/entities/book/api/book.api';
 import {
@@ -12,8 +7,7 @@ import {
   useGetReadingWeek,
   useGetReadingYears,
 } from '@/entities/reading/api/reading.api';
-import { color, gutter, type } from '@/shared/config';
-import { useGarden } from '@/shared/features/features';
+import { color, type } from '@/shared/config';
 import { useToday } from '@/shared/lib/use-today';
 import {
   AppText,
@@ -38,7 +32,6 @@ import {
 } from '../lib/period';
 import { MonthBars, WeekBars, YearBars } from './bars';
 import { DayStrip } from './day-strip';
-import { GardenPlate, RecordGarden } from './record-garden';
 
 const VIEWS: SectionOption<PeriodView>[] = [
   { value: 'week', title: '주' },
@@ -46,12 +39,8 @@ const VIEWS: SectionOption<PeriodView>[] = [
   { value: 'year', title: '년' },
 ];
 
-/** 넓은 화면에서도 물건이 뭉개지지 않는 폭 */
-const MAX_YARD = 400;
-
 /**
- * 읽은 날을 주·월·년으로 본다 — 위는 읽은 날마다 하나씩 생긴 마당, 아래는 읽은 쪽수.
- * 달성률, 지난달과의 비교, 연속 일수는 쓰지 않는다. 서버가 마당을 껐으면 그림만 빠진다.
+ * 읽은 날과 쪽수를 주·월·년으로 본다. 달성률, 지난달과의 비교, 연속 일수는 쓰지 않는다.
  */
 export function ReadingRecordView({
   children,
@@ -63,8 +52,6 @@ export function ReadingRecordView({
   onRetry?: () => void;
 }) {
   const today = useToday();
-  const window = useWindowDimensions();
-  const { garden } = useGarden();
   const [picked, setPicked] = useState<string>();
   /** 넘겨 본 기간. 비어 있으면 오늘이 든 기간이라 날이 바뀌면 함께 바뀐다. */
   const [view, setView] = useState<PeriodView>('week');
@@ -116,7 +103,6 @@ export function ReadingRecordView({
       ),
     [loaded, later, more, books.data, last],
   );
-  const houses = useMemo(() => new Set(finished.keys()), [finished]);
   const days = useMemo(
     () => (period.view === 'year' ? [] : daysOf(period)),
     [period],
@@ -139,8 +125,6 @@ export function ReadingRecordView({
   };
   const label = countLabel(period, read.length, today);
 
-  const plate = window.width - gutter * 2;
-  const yard = Math.min(plate - 16, MAX_YARD);
   const bars = { days, records, today, picked, onPick: setPicked };
   const chosen =
     picked && (records.has(picked) || fillable.has(picked))
@@ -167,33 +151,21 @@ export function ReadingRecordView({
         <Arrow on={canNext} onPress={() => go(step(period, 1))} />
       </View>
 
-      {!loaded && error ? (
-        <GardenPlate height={yard * 0.86}>
-          <LoadFailed
-            compact
-            error={error}
-            onRetry={() => {
-              refetch();
-              onRetry?.();
-            }}
-          />
-        </GardenPlate>
-      ) : garden ? (
-        <GardenPlate height={yard * 0.92}>
-          {loaded ? (
-            <RecordGarden
-              days={read}
-              houses={houses}
-              width={yard}
-              label={label}
-              picked={picked}
-              onPick={period.view === 'year' ? undefined : setPicked}
-            />
-          ) : (
-            <ActivityIndicator color={color.text.assistive} />
-          )}
-        </GardenPlate>
-      ) : null}
+      {loaded ? null : error ? (
+        <LoadFailed
+          compact
+          error={error}
+          onRetry={() => {
+            refetch();
+            onRetry?.();
+          }}
+        />
+      ) : (
+        <ActivityIndicator
+          style={styles.loading}
+          color={color.text.assistive}
+        />
+      )}
 
       {loaded ? (
         <View style={styles.graph}>
@@ -270,5 +242,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   back: { transform: [{ scaleX: -1 }] },
+  loading: { height: 180 },
   graph: { gap: 16, paddingTop: 6, paddingBottom: 14 },
 });

@@ -284,7 +284,11 @@ export function AskSheet({
                 <AppText style={styles.hint}>
                   이 책은 {maxPage}쪽까지예요.
                 </AppText>
-              ) : null}
+              ) : page ? null : (
+                <AppText style={[styles.hint, styles.quiet]}>
+                  쪽수를 적으면 물어볼 수 있어요
+                </AppText>
+              )}
             </View>
 
             <View style={styles.actions}>
@@ -377,6 +381,8 @@ const styles = StyleSheet.create({
   },
   pageBoxWarn: { borderColor: color.status.cautionary },
   hint: { ...type.caption1, color: color.status.cautionary, marginTop: -4 },
+
+  quiet: { color: color.text.secondary },
 
   actions: { paddingTop: 4, gap: 8 },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: 8 },

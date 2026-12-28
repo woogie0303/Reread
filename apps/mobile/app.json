@@ -30,6 +30,7 @@
         }
       ],
       "./plugins/with-splash-image-name",
+      "./plugins/with-home-widget",
       [
         "expo-camera",
         {

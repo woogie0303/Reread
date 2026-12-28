@@ -36,6 +36,7 @@ export function BookHero({
   onAsk,
   onCapture,
   coverRef,
+  titleLines,
 }: {
   book: Book;
   progress?: ReadingProgress;
@@ -48,6 +49,8 @@ export function BookHero({
   onCapture?: () => void;
   /** 책장에서 고른 책이 날아와 앉을 표지의 자리 */
   coverRef?: Ref<View>;
+  /** 아래에 보일 것이 있는 화면에서 제목을 줄이는 줄 수 */
+  titleLines?: number;
 }) {
   /**
    * 쪽수를 모르는 책이 있다 — 손으로 들인 책은 쪽수가 선택이다. 그때
@@ -84,6 +87,7 @@ export function BookHero({
             accessibilityLabel={`${book.pinned ? '홈에 고정한 책, ' : ''}${book.title}, ${book.author}`}
           >
             <Quote
+              numberOfLines={titleLines}
               maxFontSizeMultiplier={TITLE_SCALE}
               style={[
                 styles.title,
@@ -154,7 +158,7 @@ export function BookHero({
                 tone={book.status === 'finished' ? 'positive' : 'neutral'}
               />
               {progress && progress.currentPage > 0 ? (
-                <AppText style={styles.progressLabel}>
+                <AppText maxFontSizeMultiplier={2} style={styles.progressLabel}>
                   {`p.${progress.currentPage}`}
                   {measured ? ` / ${progress.totalPages}` : ''}
                 </AppText>
@@ -166,11 +170,11 @@ export function BookHero({
                 <View style={styles.barFill}>
                   <ProgressBar value={ratio} />
                 </View>
-                <AppText style={styles.percent}>
+                <AppText maxFontSizeMultiplier={2} style={styles.percent}>
                   {`${Math.round(ratio * 100)}%`}
                 </AppText>
               </View>
-              <AppText style={styles.progressLabel}>
+              <AppText maxFontSizeMultiplier={2} style={styles.progressLabel}>
                 {`p.${progress.currentPage} / ${progress.totalPages}`}
                 {progress.lastReadLabel ? ` · ${progress.lastReadLabel}` : ''}
               </AppText>
@@ -183,13 +187,16 @@ export function BookHero({
             <View style={styles.pageRow}>
               <Chip label={`p.${progress.currentPage}`} tone="primary" />
               {progress.lastReadLabel ? (
-                <AppText style={styles.progressLabel}>
+                <AppText maxFontSizeMultiplier={2} style={styles.progressLabel}>
                   {progress.lastReadLabel}
                 </AppText>
               ) : null}
             </View>
           ) : book.pages ? (
-            <AppText style={styles.progressLabel}>{`${book.pages}p`}</AppText>
+            <AppText
+              maxFontSizeMultiplier={2}
+              style={styles.progressLabel}
+            >{`${book.pages}p`}</AppText>
           ) : (
             <View style={styles.record}>
               <Icon name="write" size={15} color={color.primaryText} />

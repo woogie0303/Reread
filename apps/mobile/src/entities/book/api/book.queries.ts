@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/shared/api/client';
+import { api, ApiError, Unauthenticated } from '@/shared/api/client';
 import type { ApiBook, BookStatus, Genre } from '@/shared/api/types';
 import type { Book } from '../model/types';
 import { booksKey } from './keys';
@@ -100,6 +100,14 @@ export function useGetBookSearch(query: string) {
       api<BookSearchResult[]>(
         `/books/search?q=${encodeURIComponent(query.trim())}`,
       ),
+    /**
+     * 막혔다는 답(503)과 너무 흔한 말(422)은 다시 묻지 않는다 — 서버가 이미 기다린 답이라, 또
+     * 물으면 막혔다는 말이 27초 뒤에 뜬다. 답을 아예 못 받은 것은 두 번 더 묻는다.
+     */
+    retry: (count, error) =>
+      !(error instanceof Unauthenticated) &&
+      !(error instanceof ApiError && [422, 503].includes(error.status)) &&
+      count < 2,
     staleTime: 60_000,
   });
 }

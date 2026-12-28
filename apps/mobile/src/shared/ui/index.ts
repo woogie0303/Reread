@@ -34,12 +34,19 @@ export { SectionSwitch, type SectionOption } from './section-switch';
 export { LoneSprout, SproutIsle, type SproutMood } from './sprout';
 export { OptionSheet, SheetBackdrop, SheetPanel } from './sheet';
 export { SheetRow } from './sheet-row';
+export {
+  pulledPast,
+  SpokenClose,
+  SwipeGrip,
+  useSwipeClose,
+} from './swipe-close';
 export { ThreadRail } from './thread-rail';
 export {
   CoverTabBarProvider,
   TabBarSpaceProvider,
   useCoverTabBar,
   useTabBarSpace,
+  type TabBarCover,
 } from './tab-bar-space';
 export { AppText, Quote, emphasis } from './text';
 export { ToastHost, showToast } from './toast';

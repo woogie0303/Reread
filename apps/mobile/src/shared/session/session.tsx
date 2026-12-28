@@ -16,6 +16,10 @@ import {
   onUnauthenticated,
   Unauthenticated,
 } from '@/shared/api/client';
+import {
+  claimHomeWidget,
+  clearHomeWidget,
+} from '@/shared/home-widget/home-widget';
 import { clearReminder } from '@/shared/notifications/reminder';
 import { clearTokens, readTokens, saveTokens } from '@/shared/api/tokens';
 import type {
@@ -23,6 +27,7 @@ import type {
   ReaderView,
   SignInResult,
 } from '@/shared/api/types';
+import { saidBy } from '@/shared/lib/spoken';
 import { clearReaderDevice } from './device-keys';
 import {
   clearLastProvider,
@@ -89,6 +94,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const enter = useCallback(
     async (result: SignInResult) => {
+      /** 다른 사람일 수 있다. 홈이 새로 받은 것으로 다시 적는다 */
+      await clearHomeWidget();
       await saveTokens(result);
       /**
        * 캐시는 독자 하나만 안다는 전제로 쌓인다(쿼리 키에 독자 id가 없다).
@@ -109,9 +116,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const fail = useCallback((error: unknown) => {
-    setProblem(
-      error instanceof Error ? error.message : '잠시 후 다시 시도해 주세요.',
-    );
+    setProblem(saidBy(error));
     setStatus(isUnreachable(error) ? 'offline' : 'out');
   }, []);
 
@@ -125,9 +130,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const stored = await readTokens();
       if (stored) {
         try {
-          setReader(
-            await api<ReaderView>('/auth/me', { timeoutMs: OPEN_TIMEOUT }),
-          );
+          const known = await api<ReaderView>('/auth/me', {
+            timeoutMs: OPEN_TIMEOUT,
+          });
+          void claimHomeWidget(known.id);
+          setReader(known);
           setProblem(null);
           /** 끊긴 동안 실패한 화면들이 다시 묻게 한다 */
           void queryClient.resetQueries({
@@ -145,6 +152,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           await clearTokens();
         }
       }
+      /**
+       * 여기까지 왔으면 이 기기에 이어 쓸 독자가 없다 — 토큰이 죽었거나, 나가는 도중에 앱이
+       * 꺼졌다. 앞사람이 이 기기와 위젯에 남긴 것을 지운다. 서버에 닿지 못한 때는 오지 않는다.
+       */
+      await clearReaderDevice();
 
       if (!anonymous) {
         if (ended) {
@@ -253,7 +265,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         inside.current = false;
         /** 남의 계정으로 알림이 울리지 않게 — 예약과 설정을 먼저 지운다 */
-        await clearReminder();
+        await Promise.all([clearReminder(), clearHomeWidget()]);
         const stored = await readTokens();
         if (stored) {
           /** 서버에서도 끊는다. 실패해도 기기에서는 지운다. */
@@ -267,7 +279,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
         setReader(null);
         setStatus('out');
-        /** 앞의 화면들이 더 적지 않게 된 뒤에 지운다 */
+        /** 앞의 화면들이 더 적지 않게 된 뒤에 지운다. 위젯은 그사이 홈이 다시 적었을 수 있다 */
         await clearReaderDevice();
       },
       forget: async (remove) => {
@@ -293,7 +305,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
         setReader(null);
         setStatus('loading');
-        await clearReaderDevice();
         await open(true);
       },
     }),

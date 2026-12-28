@@ -1,5 +1,6 @@
-import { useFocusEffect } from 'expo-router';
+import * as Crypto from 'expo-crypto';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from 'expo-router';
 import {
   useCallback,
   useEffect,
@@ -12,69 +13,91 @@ import {
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  FadeIn,
+  FadeOut,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
+import Svg, { Path } from 'react-native-svg';
 
 import type { Book } from '@/entities/book/model/types';
 import { BookCover } from '@/entities/book/ui/book-cover';
 import {
+  SHELF_ID,
+  useMovePiece,
+  usePlaceItem,
+} from '@/entities/garden/api/garden.api';
+import { HOUSE, KIND_NAMES } from '@/entities/garden/lib/kinds';
+import { untilOpen, whyNotNow } from '@/entities/garden/lib/shop';
+import type { Garden, Spot } from '@/entities/garden/model/types';
+import {
   markAskSeen,
   type ItemSummary,
 } from '@/entities/lexical-item/api/item.api';
-import { color, gutter } from '@/shared/config';
-import { useCoverTabBar, useTabBarSpace } from '@/shared/ui';
-import { layGarden } from '../lib/land';
-import { useSprout } from '../model/use-sprout';
+import { color, gutter, type } from '@/shared/config';
+import { saidBy } from '@/shared/lib/spoken';
+import { ApiError, isUnreachable } from '@/shared/api/client';
 import {
-  AddBubble,
-  AskBubble,
-  AskSentence,
-  Panel,
-  Say,
-  sayBottom,
-} from './bubbles';
-import { GardenView } from './garden-view';
-import { BigShelf, ROW_MAX, ShelfRow, type Rect } from './shelf-panels';
+  AppText,
+  Tap,
+  showToast,
+  useCoverTabBar,
+  useTabBarSpace,
+} from '@/shared/ui';
+import { useHints } from '../model/use-hints';
+import { useSprout } from '../model/use-sprout';
+import { AddBubble, AskBubble, AskSentence, Panel, Say } from './bubbles';
+import { FrameIcon, RecordIcon, SeedIcon, ShopIcon } from './icons';
+import { BigShelf, rowMax, ShelfRow, type Rect } from './shelf-panels';
+import { Shop, shopHeight } from './shop';
+import { YardView, type YardHandle } from './yard-view';
 
 /** 펼친 판의 바깥 여백과 위 여백 */
 const EDGE = 32;
 const PANEL_TOP = 12;
 const PANEL = 138;
-/** 넓은 화면에서도 물건이 뭉개지지 않는 폭 */
-const MAX_YARD = 430;
+/** 기록과 상점이 서는 줄 */
+const PILLS = 60;
+/** 낮은 화면에서도 마당에 남기는 높이(폭에 견준 값). 모자라면 책 정보를 밀어 올린다 */
+const YARD = 0.8;
 /** 고른 표지가 맨 위로 날아가는 시간 */
 const FLY_MS = 480;
-/** 누르는 자리의 가장 작은 변 */
-const TOUCH = 44;
+const ROUND = 32;
+const SKY = ['#F1F3E6', '#DEEBCB'] as const;
+
+const WHY = {
+  taken: '거기에는 놓을 수 없어요',
+  trap: '새싹이 지나갈 길이 없어져요',
+};
+
+const slide = { duration: 420, easing: Easing.bezier(0.3, 0.8, 0.3, 1) };
 
 /**
- * 마당이 있는 홈. 위에는 읽고 있는 책이 그대로 서고, 그 아래가 화면 끝까지 마당이다.
+ * 마당이 있는 홈. 마당은 화면 전체에 깔려 있고, 읽고 있는 책이 그 위에 얹힌다.
  *
- * 마당에서 누르는 것은 셋이다 — 새싹(오늘 다시 볼 문장), 새싹 곁의 책장(읽는 책 고르기),
- * 그 밖의 마당(읽기 기록). 겹치면 말풍선, 새싹, 책장 차례로 받는다. 무엇이 펼쳐져 있을 때
- * 바깥을 누르면 닫기만 한다.
+ * 마당 위의 손짓은 모두 마당의 것이다 — 끌면 돌고, 두 손가락이면 커지고, 꾹 누르면 물건이
+ * 들린다. 낮은 화면에서 화면을 미는 자리는 책 정보뿐이다. 새싹을 누르면 오늘 다시 볼
+ * 문장, 책장을 누르면 읽는 책 고르기, 위의 두 단추는 읽기 기록과 상점이다.
  */
 export function GardenHome({
   hero,
   heroId,
   heroCover,
   others,
-  days,
-  houses,
-  daysFailed,
+  garden,
+  failed,
   reader,
-  today,
   ask,
   onOpenItem,
   onOpenRecord,
@@ -87,13 +110,11 @@ export function GardenHome({
   /** 그 책의 표지 — 책장에서 고른 책이 여기로 날아간다 */
   heroCover: RefObject<View | null>;
   others: Book[];
-  /** 최근에 읽은 날. 불러오는 동안은 비어 있다. */
-  days: string[] | undefined;
-  houses: ReadonlySet<string>;
-  /** 읽은 날을 못 불러왔을 때 마당 자리에 설 것 */
-  daysFailed?: ReactNode;
+  /** 불러오는 동안은 비어 있다 */
+  garden: Garden | undefined;
+  /** 마당을 못 불러왔을 때 그 자리에 설 것 */
+  failed?: ReactNode;
   reader: string | undefined;
-  today: string;
   ask: { ask?: ItemSummary; seen: boolean; isReady: boolean };
   onOpenItem: (id: string) => void;
   onOpenRecord: () => void;
@@ -106,132 +127,226 @@ export function GardenHome({
   const window = useWindowDimensions();
   const hasBooks = Boolean(hero);
 
-  const [open, setOpen] = useState<'ask' | 'shelf' | null>(null);
-  const [hops, setHops] = useState(0);
-  const [wobbles, setWobbles] = useState(0);
-  const [floor, setFloor] = useState({ y: 0, height: 0 });
-  const [panelHeight, setPanelHeight] = useState(PANEL);
-  const [flight, setFlight] = useState<Flight | null>(null);
-  const [landed, setLanded] = useState(false);
-
+  const yard = useRef<YardHandle>(null);
+  const cheer = useCallback(() => void yard.current?.cheer(), []);
+  const { told, tell } = useHints();
   const sprout = useSprout({
-    days,
+    garden,
     hasBooks,
     reader,
-    today,
     ask: ask.ask,
     askSeen: ask.seen,
     askReady: ask.isReady,
+    onNews: cheer,
   });
-  const close = useCallback(() => setOpen(null), []);
-  /** 다른 화면에 다녀오면 닫혀 있다 */
-  useFocusEffect(useCallback(() => close, [close]));
-  useCoverTabBar(open !== null);
 
-  const yardWidth = Math.min(window.width - gutter * 2, MAX_YARD);
-  const garden = useMemo(
-    () =>
-      days
-        ? layGarden({ days, houses, width: yardWidth, withShelf: hasBooks })
-        : null,
-    [days, houses, yardWidth, hasBooks],
-  );
+  const [open, setOpen] = useState<'ask' | 'shelf' | 'shop' | null>(null);
+  /** 판을 펼친 것이 화면에 선 가로 자리 — 거기서 판이 나온다 */
+  const [from, setFrom] = useState(0);
+  const [heroHeight, setHeroHeight] = useState(0);
+  const [panelHeight, setPanelHeight] = useState(PANEL);
+  const [addHeight, setAddHeight] = useState(PANEL);
+  const [flight, setFlight] = useState<Flight | null>(null);
+  const [landed, setLanded] = useState(false);
+  const inShop = open === 'shop';
+  useCoverTabBar(open !== null, inShop);
 
-  /** 마당은 남는 자리의 가운데에 있다가, 판이 펼쳐지면 그 아래로 비켜선다 */
-  const height = garden?.height ?? 245;
-  const lowered = PANEL_TOP + panelHeight - PANEL_TOP;
-  const floorMin = Math.max(PANEL, hasBooks ? lowered : 180) + height + tabBar;
-  const room = Math.max(floor.height, floorMin) - tabBar;
-  const big = others.length > ROW_MAX;
-  const moves = open === 'ask' || (open === 'shelf' && !big);
-  /** 새싹의 발끝이 떠 있는 막대 위에 서는 자리. 낮은 화면에서는 이만큼 올라간다. */
-  const clear =
-    garden && floor.height > 0
-      ? window.height - floor.y - tabBar - footOf(garden.sprout) - 6
-      : Infinity;
-  const rest = hasBooks
-    ? Math.max(4, Math.min(clear, Math.max(48, (room - height) / 2 + 8)))
-    : Math.max(150, (room - height) / 2 + 50);
-  const top = moves ? Math.max(rest, lowered) : rest;
+  /* ---- 상점 ---- */
+  const [choice, setChoice] = useState<string | null>(null);
+  /** 꾹 눌러 든 물건 */
+  const [holding, setHolding] = useState<string>();
+  const [answer, setAnswer] = useState('');
+  const failedToSave = (error: Error) => {
+    /** 서버가 독자에게 하는 말은 거절(409)뿐이다. 그 밖의 답은 앱을 만드는 사람이 볼 영어다 */
+    const text = isUnreachable(error)
+      ? '저장하지 못했어요. 연결을 확인해 주세요'
+      : error instanceof ApiError && error.status === 409
+        ? saidBy(error)
+        : '저장하지 못했어요. 잠시 뒤 다시 해 주세요';
+    if (inShop) setAnswer(text);
+    else showToast(text);
+  };
+  const place = usePlaceItem({ onError: failedToSave });
+  const move = useMovePiece({ onError: failedToSave });
 
-  const shift = useSharedValue(top);
-  const placed = useRef(false);
-  useEffect(() => {
-    /** 처음 자리를 잡을 때는 움직이지 않는다 */
-    const jump = !placed.current || reduce;
-    placed.current = floor.height > 0;
-    shift.set(
-      jump
-        ? top
-        : withTiming(top, {
-            duration: 380,
-            easing: Easing.inOut(Easing.quad),
-          }),
-    );
-  }, [floor.height, reduce, shift, top]);
-  const yardStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: shift.get() }],
-  }));
-
-  const shelfHeight = Math.max(
-    300,
-    Math.min(room, window.height - floor.y - tabBar) - PANEL_TOP - 10,
-  );
-
-  const scroll = useRef<ScrollView>(null);
-  const offset = useRef(0);
-  /** 낮은 화면에서는 펼친 것이 막대에 가린다. 보일 만큼 밀어 올리고, 닫으면 제자리로 돌린다. */
-  const before = useRef<number | null>(null);
-  const reach =
-    open === 'shelf' && big
-      ? PANEL_TOP + shelfHeight
-      : top + (garden ? footOf(garden.sprout) : 0);
-  const hidden = open ? floor.y + reach + tabBar - window.height : 0;
-  useEffect(() => {
-    if (!open) {
-      if (before.current === null) return;
-      scroll.current?.scrollTo({ y: before.current, animated: !reduce });
-      before.current = null;
+  const choose = (kind: string) => {
+    if (!garden) return;
+    if (choice === kind) {
+      setChoice(null);
+      setAnswer('');
       return;
     }
-    if (hidden <= offset.current + 12) return;
-    before.current ??= offset.current;
-    scroll.current?.scrollTo({ y: hidden + 8, animated: !reduce });
-  }, [open, hidden, reduce]);
+    const item = garden.shop.find((one) => one.kind === kind);
+    const no =
+      kind === HOUSE || !item
+        ? ''
+        : item.unlocked
+          ? whyNotNow(garden, item.price)
+          : untilOpen(garden, item.unlockAt);
+    setChoice(no ? null : kind);
+    setAnswer(no);
+  };
+  const plant = (spot: Spot) => {
+    if (!garden || !choice) return;
+    const house = choice === HOUSE ? garden.houses[0] : undefined;
+    const price =
+      house?.price ?? garden.shop.find((one) => one.kind === choice)?.price;
+    if (price === undefined) return;
+    place.mutate({
+      ...spot,
+      id: Crypto.randomUUID(),
+      kind: choice,
+      price,
+      book: house && { bookId: house.bookId, read: house.read },
+    });
+    setChoice(null);
+    setAnswer('');
+  };
+  const note =
+    answer ||
+    (holding
+      ? '옮길 자리에 놓으세요'
+      : choice
+        ? '놓을 자리를 누르세요'
+        : garden?.houses.length
+          ? '책을 다 읽어서 집을 받았어요'
+          : garden
+            ? whyNotNow(garden, 1) || '하나 골라 마당에 놓아 보세요'
+            : '');
 
-  const pressSprout = () => {
-    setHops((n) => n + 1);
+  const { clearFresh } = sprout;
+  const close = useCallback(() => {
+    setOpen(null);
+    setChoice(null);
+    setAnswer('');
+  }, []);
+  const toldMove = told.move || !garden?.items.length;
+  const closeShop = useCallback(() => {
+    close();
+    clearFresh();
+    if (toldMove) return;
+    tell('move');
+    showToast('물건을 꾹 누르면 옮길 수 있어요');
+  }, [clearFresh, close, tell, toldMove]);
+  /** 다른 화면에 다녀오면 닫혀 있다 */
+  useFocusEffect(useCallback(() => close, [close]));
+
+  /* ---- 자리 ---- */
+  const big =
+    open === 'shelf' && others.length > rowMax(window.width - EDGE * 2);
+  /** 책이 없을 때의 말풍선은 마당 바로 위에 선다 — 남는 높이는 말풍선 위에 둔다 */
+  const drop = hasBooks
+    ? 0
+    : Math.max(
+        0,
+        window.height -
+          heroHeight -
+          tabBar -
+          (PILLS + addHeight + 12) -
+          (window.width - 36) * YARD,
+      ) * 0.85;
+  const paneled = open === 'ask' || (open === 'shelf' && !big);
+  const above = paneled
+    ? PANEL_TOP + panelHeight + 8
+    : hasBooks
+      ? PILLS
+      : PILLS + addHeight + 12 + drop;
+  const spare = window.height - heroHeight - tabBar;
+  const need = PILLS + (window.width - 36) * YARD;
+  /** 낮은 화면에서 책 정보를 밀어 올릴 수 있는 만큼 */
+  const most = Math.max(0, Math.min(heroHeight, Math.round(need - spare)));
+
+  const [pushed, setPushed] = useState(0);
+  const push = useSharedValue(0);
+  /** 판을 펼치면 자리가 모자라서 다 밀어 올렸다가, 닫으면 제자리로 돌린다 */
+  const at = open && !inShop ? most : Math.min(pushed, most);
+  useEffect(() => {
+    push.set(reduce ? at : withTiming(at, slide));
+  }, [at, push, reduce]);
+  const lift = useSharedValue(0);
+  useEffect(() => {
+    const to = inShop ? 1 : 0;
+    lift.set(reduce ? to : withTiming(to, slide));
+  }, [inShop, lift, reduce]);
+  const sheet = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -push.get() - lift.get() * (heroHeight + ROUND) },
+    ],
+  }));
+
+  const begun = useSharedValue(0);
+  const drag = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(most > 0 && open === null)
+        .activeOffsetY([-8, 8])
+        .onStart(() => begun.set(push.get()))
+        .onUpdate((e) =>
+          push.set(Math.min(most, Math.max(0, begun.get() - e.translationY))),
+        )
+        .onEnd((e) => {
+          const to = push.get() - e.velocityY * 0.12 > most / 2 ? most : 0;
+          push.set(withTiming(to, slide));
+          scheduleOnRN(setPushed, to);
+        }),
+    [begun, most, open, push],
+  );
+
+  const shop = shopHeight(window);
+  const yardInsets = useMemo(
+    () =>
+      inShop
+        ? { top: insets.top + 8, bottom: shop }
+        : { top: heroHeight - at + above, bottom: tabBar },
+    [above, at, heroHeight, inShop, insets.top, shop, tabBar],
+  );
+  const shelfHeight = Math.max(
+    220,
+    window.height - (heroHeight - at) - tabBar - PANEL_TOP - 10,
+  );
+
+  /* ---- 누르기 ---- */
+  const head = useSharedValue({ x: 0, y: 0 });
+  const [turned, setTurned] = useState(false);
+  const pressSprout = (x: number) => {
+    cheer();
     if (!hasBooks) return;
     sprout.wake();
     if (!ask.ask) return;
+    setFrom(x);
     setOpen('ask');
     markAskSeen(ask.ask.id);
   };
-  const pressShelf = () => {
-    setWobbles((n) => n + 1);
+  const pressShelf = (x: number) => {
+    if (!hasBooks) {
+      onAddBook();
+      return;
+    }
+    setFrom(x);
     setOpen('shelf');
   };
 
   /** 표지가 맨 위로 날아간 뒤에 바뀐다. 움직임 줄이기면 바로 바뀐다. */
-  const pick = (book: Book, from: Rect) => {
+  const pick = (book: Book, start: Rect) => {
     if (flight) return;
     const land = () => {
       onPickBook(book.id);
       setLanded(true);
       setOpen(null);
-      setHops((n) => n + 1);
+      cheer();
     };
     const target = heroCover.current;
     if (reduce || !target) {
       land();
       return;
     }
-    scroll.current?.scrollTo({ y: 0, animated: true });
-    target.measureInWindow((x, y, width, tall) => {
+    target.measureInWindow((x, y, width, height) => {
+      /** 닫히면서 책 정보가 제자리로 내려온다 — 내려온 뒤의 자리로 날아간다 */
+      const back = at - Math.min(pushed, most);
       setFlight({
         book,
-        from,
-        to: { x, y: y + offset.current, width, height: tall },
+        from: start,
+        to: { x, y: y + back, width, height },
       });
       setTimeout(land, FLY_MS + 30);
     });
@@ -251,123 +366,235 @@ export function GardenHome({
     return () => clearTimeout(timer);
   }, [landed, arrived]);
 
-  const { speech } = sprout;
-  const quiet = open !== null || flight !== null;
-  const bottom = garden ? sayBottom(garden.height, garden.sprout) : 0;
-  const panelX = (window.width - yardWidth) / 2 - EDGE;
+  const speech = open || flight || holding || !garden ? null : sprout.speech;
+  const ceiling = heroHeight - at + PILLS - 4;
+  const panelX = from - EDGE;
   const panelWidth = window.width - EDGE * 2;
+  const pieces = useMemo(
+    () =>
+      garden
+        ? [{ ...garden.shelf, id: SHELF_ID, kind: SHELF_ID }, ...garden.items]
+            /** 쓰지 않는 것까지 넘기면 놓을 때마다 모두 새것으로 보인다 */
+            .map(({ id, kind, x, z, turn }) => ({ id, kind, x, z, turn }))
+        : [],
+    [garden],
+  );
 
   return (
     <View style={styles.screen}>
-      <ScrollView
-        ref={scroll}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        alwaysBounceVertical={false}
-        scrollEventThrottle={32}
-        onScroll={(e) => {
-          offset.current = e.nativeEvent.contentOffset.y;
-        }}
-      >
-        <View
-          style={
-            hasBooks
-              ? [styles.hero, { paddingTop: insets.top + gutter }]
-              : { height: insets.top + 8 }
+      <LinearGradient colors={SKY} style={StyleSheet.absoluteFill} />
+      {garden && heroHeight > 0 ? (
+        <YardView
+          ref={yard}
+          style={StyleSheet.absoluteFill}
+          size={garden.size}
+          pieces={pieces}
+          insets={yardInsets}
+          editing={inShop}
+          choice={choice}
+          liftable={open === null || inShop}
+          talking={
+            speech !== null || open === 'ask' || (!hasBooks && open === null)
           }
-        >
-          {hero}
-          {open ? <Backdrop onPress={close} /> : null}
-        </View>
-
-        <View
-          style={[styles.floor, { minHeight: floorMin }]}
-          onLayout={(e) => {
-            const { y, height: tall } = e.nativeEvent.layout;
-            setFloor({ y, height: tall });
+          asleep={sprout.asleep}
+          still={reduce}
+          paused={!sprout.focused}
+          names={KIND_NAMES}
+          sky={[...SKY]}
+          onPress={({ nativeEvent: { what, x } }) => {
+            if (inShop) {
+              /** 고른 것이 있으면 고르기만 거둔다. 아무것도 고르지 않았으면 바깥을 누른 것이다 */
+              if (!choice) closeShop();
+              setChoice(null);
+              setAnswer('');
+              return;
+            }
+            if (what === 'sprout') pressSprout(x);
+            if (what === 'shelf') pressShelf(x);
           }}
-        >
-          <LinearGradient
-            colors={['#F3F6E9', '#DFEBCB']}
-            style={styles.ground}
-          />
-          {/* 끝까지 밀었을 때 종이색이 보이지 않게 */}
-          <View style={styles.below} />
+          onPlace={(e) => plant(spotOf(e.nativeEvent))}
+          onRefuse={({ nativeEvent: { why } }) => {
+            setChoice(null);
+            if (inShop) setAnswer(WHY[why]);
+            else showToast(WHY[why]);
+          }}
+          onMove={({ nativeEvent }) => {
+            setAnswer('');
+            move.mutate({ id: nativeEvent.id, ...spotOf(nativeEvent) });
+          }}
+          onHold={({ nativeEvent: { id } }) => {
+            setHolding(id ?? undefined);
+            if (id) {
+              setChoice(null);
+              setAnswer('');
+            }
+          }}
+          onTouch={() => tell('turn')}
+          onLook={({ nativeEvent: { x, y, moved } }) => {
+            head.set({ x, y });
+            setTurned(moved);
+          }}
+        />
+      ) : null}
 
-          {garden && sprout.isReady ? (
+      {speech?.kind === 'say' ? (
+        <Say
+          key={speech.text}
+          text={speech.text}
+          head={head}
+          ceiling={ceiling}
+        />
+      ) : speech?.kind === 'ask' && ask.ask ? (
+        <AskBubble
+          term={ask.ask.term}
+          head={head}
+          ceiling={ceiling}
+          onPress={() => pressSprout(head.get().x)}
+        />
+      ) : garden && !told.turn && !open && hasBooks ? (
+        <Animated.View
+          exiting={FadeOut.duration(200)}
+          style={[styles.hint, { bottom: tabBar + 8 }]}
+          pointerEvents="none"
+        >
+          <AppText maxFontSizeMultiplier={1.2} style={styles.hintText}>
+            {window.fontScale > 1.4
+              ? '끌어서 돌려 보세요'
+              : '끌어서 돌리고, 두 손가락으로 확대해 보세요'}
+          </AppText>
+        </Animated.View>
+      ) : null}
+
+      {turned && (open === null || inShop) && !holding ? (
+        <Animated.View
+          entering={FadeIn.duration(200)}
+          exiting={FadeOut.duration(160)}
+          style={[styles.reset, { bottom: (inShop ? shop : tabBar) + 10 }]}
+        >
+          <Tap
+            style={styles.round}
+            onPress={() => void yard.current?.comeBack()}
+            accessibilityRole="button"
+            accessibilityLabel="마당을 처음 모습으로"
+          >
+            <FrameIcon />
+          </Tap>
+        </Animated.View>
+      ) : null}
+
+      {open && !inShop ? <Backdrop onPress={close} /> : null}
+
+      <Animated.View
+        style={[StyleSheet.absoluteFill, sheet]}
+        pointerEvents="box-none"
+        accessibilityElementsHidden={inShop}
+      >
+        <GestureDetector gesture={drag}>
+          <View
+            style={
+              hasBooks
+                ? [styles.hero, { paddingTop: insets.top + gutter }]
+                : { height: insets.top + 8 }
+            }
+            onLayout={(e) =>
+              setHeroHeight(Math.round(e.nativeEvent.layout.height))
+            }
+          >
+            {hero}
+            {open ? <Backdrop onPress={close} /> : null}
+          </View>
+        </GestureDetector>
+
+        <View style={styles.floor} pointerEvents="box-none">
+          {hasBooks ? <Corners /> : null}
+          {(garden || failed) && !open ? (
             <Animated.View
-              style={[
-                styles.yard,
-                { width: yardWidth, height: garden.height },
-                yardStyle,
-              ]}
+              entering={FadeIn.duration(200)}
+              exiting={FadeOut.duration(160)}
+              style={styles.pills}
+              pointerEvents="box-none"
             >
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                onPress={open ? close : onOpenRecord}
+              <Tap
+                style={styles.pill}
+                onPress={onOpenRecord}
                 accessibilityRole="button"
-                accessibilityLabel="최근에 읽은 날들. 읽기 기록 열기"
-              />
-              <GardenView
-                garden={garden}
-                fresh={sprout.fresh}
-                growing={sprout.growing}
-                mood={
-                  sprout.asleep
-                    ? 'sleep'
-                    : sprout.glad || open === 'ask' || flight
-                      ? 'happy'
-                      : 'awake'
-                }
-                hops={hops}
-                wobbles={wobbles}
-              />
-              {hasBooks ? (
-                <Pressable
-                  style={touch(garden.shelf, 1.25)}
-                  onPress={open ? close : pressShelf}
+                accessibilityLabel="읽기 기록"
+              >
+                <RecordIcon />
+                <AppText maxFontSizeMultiplier={1.4} style={styles.pillText}>
+                  기록
+                </AppText>
+              </Tap>
+              {garden ? (
+                <Tap
+                  style={[styles.pill, styles.pillShop]}
+                  onPress={() => setOpen('shop')}
                   accessibilityRole="button"
-                  accessibilityLabel="책장. 읽는 책 고르기"
-                />
-              ) : null}
-              <Pressable
-                style={touch(garden.sprout, 1.1)}
-                onPress={open ? close : pressSprout}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  hasBooks && ask.ask
-                    ? `새싹, ${ask.ask.term} 기억나요?`
-                    : '새싹'
-                }
-              />
-              {!hasBooks ? (
-                <AddBubble bottom={bottom + 12} onAdd={onAddBook} />
-              ) : quiet ? null : speech?.kind === 'say' ? (
-                <Say key={speech.text} text={speech.text} bottom={bottom} />
-              ) : speech?.kind === 'ask' && ask.ask ? (
-                <AskBubble
-                  term={ask.ask.term}
-                  bottom={bottom}
-                  right={yardWidth - garden.sprout.x - 26}
-                  onPress={pressSprout}
-                />
+                  accessibilityLabel={`상점, 씨앗 ${garden.seeds}개${
+                    garden.houses.length
+                      ? `, 받은 집 ${garden.houses.length}개`
+                      : ''
+                  }`}
+                >
+                  <ShopIcon />
+                  <AppText maxFontSizeMultiplier={1.4} style={styles.pillText}>
+                    상점
+                  </AppText>
+                  <View style={styles.seeds}>
+                    <SeedIcon />
+                    <AppText
+                      maxFontSizeMultiplier={1.4}
+                      style={styles.seedText}
+                    >
+                      {garden.seeds}
+                    </AppText>
+                  </View>
+                  {garden.houses.length ? <View style={styles.dot} /> : null}
+                </Tap>
               ) : null}
             </Animated.View>
-          ) : daysFailed ? (
-            <View style={[styles.failed, { paddingBottom: tabBar }]}>
-              {daysFailed}
+          ) : null}
+
+          {!hasBooks && !open ? (
+            <View
+              style={[styles.add, { top: PILLS + 4 + (garden ? drop : 0) }]}
+              pointerEvents="box-none"
+            >
+              <AddBubble
+                onAdd={onAddBook}
+                onHeight={setAddHeight}
+                head={head}
+              />
+            </View>
+          ) : null}
+          {garden ? null : failed ? (
+            <View
+              pointerEvents="box-none"
+              style={[
+                styles.failed,
+                {
+                  paddingBottom: tabBar,
+                  paddingTop: hasBooks ? PILLS : PILLS + addHeight + 12,
+                },
+              ]}
+            >
+              {failed}
             </View>
           ) : (
-            <ActivityIndicator
-              style={{ marginTop: rest + height / 2 }}
-              color={color.text.assistive}
-            />
+            /** 보통은 이 전에 온다 — 잠깐 떴다 사라지는 표시를 만들지 않는다 */
+            <Animated.View
+              entering={FadeIn.delay(1500)}
+              style={styles.loading}
+              accessible
+              accessibilityLabel="마당을 불러오는 중"
+            >
+              <ActivityIndicator color={color.text.assistive} />
+            </Animated.View>
           )}
 
-          {open ? <Backdrop onPress={close} /> : null}
-          {open === 'ask' && ask.ask && garden ? (
+          {open === 'ask' && ask.ask ? (
             <Panel
-              from={{ x: panelX + garden.sprout.x, side: -1 }}
+              from={{ x: panelX, side: -1 }}
               onHeight={setPanelHeight}
               onClose={close}
             >
@@ -377,40 +604,62 @@ export function GardenHome({
               />
             </Panel>
           ) : null}
-          {open === 'shelf' && garden ? (
-            big ? (
-              <BigShelf
+          {big ? (
+            <BigShelf
+              books={others}
+              width={panelWidth}
+              height={shelfHeight}
+              origin={{ x: panelX, y: shelfHeight / 2 }}
+              taken={flight?.book.id}
+              onPick={pick}
+              onAdd={onAddBook}
+              onClose={close}
+            />
+          ) : open === 'shelf' ? (
+            <Panel
+              from={{ x: panelX, side: 1 }}
+              onHeight={setPanelHeight}
+              onClose={close}
+            >
+              <ShelfRow
                 books={others}
                 width={panelWidth}
-                height={shelfHeight}
-                origin={{ x: panelX + garden.shelf.x, y: rest + height / 2 }}
                 taken={flight?.book.id}
                 onPick={pick}
                 onAdd={onAddBook}
-                onClose={close}
               />
-            ) : (
-              <Panel
-                from={{ x: panelX + garden.shelf.x, side: 1 }}
-                onHeight={setPanelHeight}
-                onClose={close}
-              >
-                <ShelfRow
-                  books={others}
-                  width={panelWidth}
-                  taken={flight?.book.id}
-                  onPick={pick}
-                  onAdd={onAddBook}
-                />
-              </Panel>
-            )
+            </Panel>
           ) : null}
         </View>
-      </ScrollView>
+      </Animated.View>
+
+      {/* 작은 화면에서 판에 밀려 올라간 책 제목이 시계와 겹치지 않게 */}
+      {hasBooks && !inShop ? (
+        <View
+          pointerEvents="none"
+          style={[styles.clock, { height: insets.top }]}
+        />
+      ) : null}
+
+      {inShop && garden ? (
+        <Shop
+          garden={garden}
+          chosen={choice}
+          fresh={sprout.fresh}
+          note={note}
+          height={shop}
+          bottom={insets.bottom}
+          onChoose={choose}
+          onClose={closeShop}
+        />
+      ) : null}
       {flight ? <FlyingCover flight={flight} /> : null}
     </View>
   );
 }
+
+/** 네이티브 이벤트에는 보낸 곳(`target`)도 섞여 온다 */
+const spotOf = ({ x, z, turn }: Spot): Spot => ({ x, z, turn });
 
 function Backdrop({ onPress }: { onPress: () => void }) {
   return (
@@ -422,19 +671,24 @@ function Backdrop({ onPress }: { onPress: () => void }) {
   );
 }
 
-const footOf = (spot: { y: number; size: number }) => spot.y + spot.size * 0.12;
-
-/** 새싹과 책장은 작아도 손가락이 닿을 만큼은 받는다. `tall`은 키에 견준 높이. */
-function touch(spot: { x: number; y: number; size: number }, tall: number) {
-  const width = Math.max(TOUCH, spot.size * 0.95);
-  const height = Math.max(TOUCH, spot.size * tall);
-  return {
-    position: 'absolute',
-    left: spot.x - width / 2,
-    top: footOf(spot) - height,
-    width,
-    height,
-  } as const;
+/** 마당 판의 둥근 위쪽. 마당은 화면 전체에 깔려 있어서 종이가 모서리를 덮는다 */
+function Corners() {
+  const path = `M0 0H${ROUND}A${ROUND} ${ROUND} 0 0 0 0 ${ROUND}Z`;
+  return (
+    <>
+      {[styles.left, styles.right].map((side, i) => (
+        <Svg
+          key={i}
+          width={ROUND}
+          height={ROUND}
+          style={[styles.corner, side]}
+          pointerEvents="none"
+        >
+          <Path d={path} fill={color.surface.base} />
+        </Svg>
+      ))}
+    </>
+  );
 }
 
 type Flight = { book: Book; from: Rect; to: Rect };
@@ -474,24 +728,89 @@ function FlyingCover({ flight: { book, from, to } }: { flight: Flight }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.surface.base },
-  content: { flexGrow: 1 },
-  hero: { paddingHorizontal: gutter, paddingBottom: 16 },
-  floor: { flex: 1 },
-  ground: {
-    ...StyleSheet.absoluteFill,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+  screen: { flex: 1, overflow: 'hidden', backgroundColor: SKY[1] },
+  hero: {
+    paddingHorizontal: gutter,
+    paddingBottom: 16,
+    backgroundColor: color.surface.base,
   },
-  below: {
+  clock: {
     position: 'absolute',
+    top: 0,
     left: 0,
     right: 0,
-    top: '100%',
-    height: 600,
-    backgroundColor: '#DFEBCB',
+    backgroundColor: color.surface.base,
   },
-  yard: { alignSelf: 'center' },
+  floor: { flex: 1 },
+  corner: { position: 'absolute', top: -0.5 },
+  left: { left: 0 },
+  right: { right: 0, transform: [{ scaleX: -1 }] },
+  pills: {
+    position: 'absolute',
+    top: PANEL_TOP,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingLeft: 11,
+    paddingRight: 14,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,254,250,0.94)',
+    boxShadow: '0px 3px 0px #D5DEC2',
+  },
+  pillShop: { paddingRight: 9 },
+  pillText: { ...type.label1, fontWeight: '600', color: color.primaryStrong },
+  seeds: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginLeft: 2,
+    paddingLeft: 6,
+    paddingRight: 9,
+    paddingVertical: 4,
+    borderRadius: 13,
+    backgroundColor: '#FBE8BC',
+  },
+  seedText: { ...type.label2, fontWeight: '700', color: '#6E4700' },
+  dot: {
+    position: 'absolute',
+    top: 1,
+    right: 3,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: '#FFFEFA',
+    backgroundColor: '#EE9D88',
+  },
+  add: { position: 'absolute', left: gutter, right: gutter },
+  hint: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
+  hintText: {
+    ...type.label1,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 16,
+    overflow: 'hidden',
+    textAlign: 'center',
+    backgroundColor: 'rgba(247,250,238,0.86)',
+    color: '#4B6238',
+  },
+  reset: { position: 'absolute', right: 16 },
+  round: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.88)',
+  },
+  loading: { flex: 1, justifyContent: 'center' },
   failed: { flexGrow: 1, justifyContent: 'center', padding: gutter, gap: 16 },
   flying: { position: 'absolute', transformOrigin: 'top left' },
 });
