@@ -25,7 +25,7 @@ export default function BookPickScreen() {
         그 밑에 그대로 남아, 다음 화면에서 뒤로 가면 다시 떠오른다. 고른 순간
         이 시트는 할 일을 다 한 것이라 스택에서 지운다.
       */}
-      <SheetPanel>
+      <SheetPanel onClose={() => router.back()}>
         <SheetRow
           icon="search"
           title="책 검색하기"

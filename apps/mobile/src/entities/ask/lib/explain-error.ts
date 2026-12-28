@@ -1,4 +1,5 @@
 import { NetworkError } from '@/shared/api/client';
+import { saidBy } from '@/shared/lib/spoken';
 
 /** 묻다가 실패했을 때 독자에게 보여줄 말 */
 export type AskFailure = {
@@ -26,7 +27,7 @@ export function explainAskError(error: unknown): AskFailure {
   }
   return {
     title: '묻지 못했어요',
-    message: error instanceof Error ? error.message : '',
+    message: saidBy(error),
     saved: false,
   };
 }

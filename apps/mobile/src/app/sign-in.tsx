@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation } from '@tanstack/react-query';
 
 import type { ProviderName } from '@/shared/api/types';
+import { saidBy } from '@/shared/lib/spoken';
 import { color, gutter, ledge, type } from '@/shared/config';
 import { useFontScale } from '@/shared/lib/use-settled-window';
 import { readLastProvider } from '@/shared/session/last-provider';
@@ -22,7 +23,6 @@ import {
   configured,
   isReviewModeEnabled,
   SignInCancelled,
-  SignInFailed,
 } from '@/shared/session/oauth';
 import { useSession } from '@/shared/session/session';
 import { AppText, BRAND, BrandLogo, Icon, SproutIsle, Tap } from '@/shared/ui';
@@ -65,11 +65,7 @@ export default function SignInScreen() {
 
   const onSignInError = (error: Error) => {
     if (error instanceof SignInCancelled) return;
-    if (error instanceof SignInFailed) {
-      Alert.alert('로그인하지 못했어요', error.message);
-      return;
-    }
-    Alert.alert('로그인하지 못했어요', error.message);
+    Alert.alert('로그인하지 못했어요', saidBy(error));
   };
 
   const providerMutation = useMutation({

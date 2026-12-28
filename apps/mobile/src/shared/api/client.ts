@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { isSpoken, LATER } from '@/shared/lib/spoken';
 import { clearTokens, readTokens, saveTokens } from './tokens';
 import type { Tokens } from './types';
 
@@ -22,6 +23,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** 서버가 거절하며 함께 준 것 — 까닭(`reason`)이나 지금 상태 */
+    readonly body?: unknown,
   ) {
     super(message);
   }
@@ -126,7 +129,7 @@ async function exchange(
   } catch {
     throw new NetworkError('인터넷 연결을 확인해주세요', false);
   }
-  throw new ApiError(response.status, await readMessage(response));
+  throw new ApiError(response.status, (await readFailure(response)).message);
 }
 
 /**
@@ -245,21 +248,24 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   }
 
   if (!response.ok) {
-    throw new ApiError(response.status, await readMessage(response));
+    const { message, body } = await readFailure(response);
+    throw new ApiError(response.status, message, body);
   }
 
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
-/** 서버는 실패할 때도 사람에게 보여줄 한국어 문장을 준다 — 그걸 그대로 쓴다 */
-async function readMessage(response: Response): Promise<string> {
+/** 서버가 독자에게 하는 말은 한국어다 — 그것만 그대로 쓰고, 영어로 온 글은 우리 말로 바꾼다 */
+async function readFailure(
+  response: Response,
+): Promise<{ message: string; body?: unknown }> {
   try {
     const body = (await response.json()) as { message?: string | string[] };
-    if (Array.isArray(body.message)) return body.message.join('\n');
-    if (body.message) return body.message;
+    const said = [body.message].flat().filter(isSpoken).join('\n');
+    return { message: said || LATER, body };
   } catch {
     /* 본문이 JSON이 아닐 수도 있다 */
+    return { message: LATER };
   }
-  return '잠시 후 다시 시도해 주세요.';
 }

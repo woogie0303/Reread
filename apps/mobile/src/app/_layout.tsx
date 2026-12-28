@@ -19,6 +19,9 @@ import { ToastHost } from '@/shared/ui';
 import { ConnectionLost } from '@/widgets/connection-lost/ui/connection-lost';
 import { hasSeenOnboarding } from '@/widgets/onboarding/model/seen';
 
+/** 위젯을 눌러 책 화면으로 바로 열려도 그 아래에 홈이 있다 — 없으면 뒤로 갈 곳이 없다 */
+export const unstable_settings = { anchor: '(tabs)' };
+
 initMonitoring();
 SplashScreen.preventAutoHideAsync();
 configureNotifications();

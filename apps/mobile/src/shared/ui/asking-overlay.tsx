@@ -1,5 +1,6 @@
+import { useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -34,6 +35,9 @@ const LINES = [
  *
  * 닫는 길은 없다 — 묻는 중에 나가도 서버는 답을 받아 담는다. 끝나면 부르는 쪽이
  * 그 문장이 사는 곳으로 옮긴다.
+ *
+ * 네이티브 `Modal`로 띄우지 않는다. 바로 실패해서 걷히는 중에 실패 창이 뜨면 보이지 않는
+ * 모달이 남아 화면이 아무 누름도 받지 않았다. 부르는 화면의 맨 마지막 자식으로 둔다.
  */
 export function AskingOverlay({
   visible,
@@ -43,11 +47,15 @@ export function AskingOverlay({
   /** 몇 문장을 묻는지 — 여럿이면 그렇다고 말한다 */
   sentences?: number;
 }) {
-  return (
-    <Modal visible={visible} transparent animationType="none">
-      {visible ? <Waiting sentences={sentences} /> : null}
-    </Modal>
-  );
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (!visible) return;
+    Keyboard.dismiss();
+    navigation.setOptions({ gestureEnabled: false });
+    return () => navigation.setOptions({ gestureEnabled: true });
+  }, [visible, navigation]);
+
+  return visible ? <Waiting sentences={sentences} /> : null;
 }
 
 function Waiting({ sentences }: { sentences: number }) {
@@ -78,6 +86,7 @@ function Waiting({ sentences }: { sentences: number }) {
       exiting={FadeOut.duration(160)}
       style={styles.screen}
       accessible
+      accessibilityViewIsModal
       accessibilityRole="progressbar"
       accessibilityLabel={
         sentences > 1
@@ -116,7 +125,8 @@ function Dot({ index, beat }: { index: number; beat: SharedValue<number> }) {
 
 const styles = StyleSheet.create({
   screen: {
-    flex: 1,
+    ...StyleSheet.absoluteFill,
+    zIndex: 10,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 18,

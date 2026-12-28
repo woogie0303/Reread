@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isUnreachable } from '@/shared/api/client';
+import { saidBy } from '@/shared/lib/spoken';
 import { useGetBooks } from '@/entities/book/api/book.api';
 import { useGetItems } from '@/entities/lexical-item/api/item.api';
 import {
@@ -350,7 +351,7 @@ export default function SentenceScreen() {
           <LoadFailed error={sentence.error} onRetry={sentence.refetch} />
         ) : (
           <AppText style={styles.missing}>
-            {sentence.error?.message ?? '담아둔 문장을 찾지 못했어요.'}
+            {saidBy(sentence.error, '담아둔 문장을 찾지 못했어요.')}
           </AppText>
         )}
 

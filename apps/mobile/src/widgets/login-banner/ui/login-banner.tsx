@@ -36,7 +36,7 @@ export function LoginBanner() {
           style={styles.text}
           numberOfLines={1}
         >
-          로그인하면 더 많은 문장을 저장할 수 있어요
+          로그인하면 더 저장할 수 있어요
         </AppText>
         <View style={styles.action}>
           <AppText maxFontSizeMultiplier={1.4} style={styles.actionLabel}>

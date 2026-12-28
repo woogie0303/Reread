@@ -1,3 +1,4 @@
+import { saidBy } from '@/shared/lib/spoken';
 import { ActionButton } from './button';
 import { EmptyState } from './empty-state';
 
@@ -21,7 +22,7 @@ export function LoadFailed({
       mood="sleep"
       compact={compact}
       title={title}
-      body={error?.message}
+      body={error ? saidBy(error) : undefined}
       action={
         <ActionButton label="다시 시도" variant="subtle" onPress={onRetry} />
       }

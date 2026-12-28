@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -41,12 +41,27 @@ import { BookActions } from '@/widgets/book-hero/ui/book-hero';
 /** 책 한 권의 기록 — 홈이나 서랍의 출처 표시에서 들어온다. */
 export default function BookScreen() {
   /** tab — 방금 담은 곳을 펴서 보여줄 때 넘어온다(예: 촬영에서 '마음에 든 문장') */
-  const { id, tab } = useLocalSearchParams<{ id: string; tab?: BookTab }>();
+  const { id, tab, from } = useLocalSearchParams<{
+    id: string;
+    tab?: BookTab;
+    /** 홈 화면 위젯을 눌러 왔다 */
+    from?: 'widget';
+  }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const openScan = useOpenScan();
   const { data: book, isPending, error, refetch } = useGetBook(id);
   const { data: reading } = useCurrentBook();
+  /**
+   * 위젯은 앱을 다시 열 때까지 지운 책을 모른다 — 없는 책 앞에 세우지 않고 돌려보낸다. 보통은
+   * 홈이고, 문장을 적던 중이었으면 그 화면이다. 홈까지 걷으면 적던 글이 사라진다.
+   */
+  const isGone = Boolean(error) && !book && !isUnreachable(error);
+  useEffect(() => {
+    if (from !== 'widget' || !isGone) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }, [from, isGone, router]);
   const remove = useDeleteBook();
   const update = useUpdateBook(id);
   const status = usePostBookStatus(id);

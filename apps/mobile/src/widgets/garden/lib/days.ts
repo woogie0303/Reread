@@ -1,41 +1,4 @@
-import { addDays, dayKey, daysApart } from '@/shared/lib/date';
-
-/** 마지막으로 읽은 날부터 이만큼 지나면 새싹이 잔다 — 월요일에 읽었으면 목요일 */
-const REST = 3;
-
-/** 이 기기에서 마지막으로 본 마당 */
-export type SeenGarden = {
-  days: string[];
-  /** 읽은 날이 하나라도 생긴 적이 있는지 — 그 뒤로는 하루도 없게 되어도 처음 하는 말을 않는다 */
-  grown: boolean;
-};
-
-/**
- * 지난번에 본 뒤로 새로 생긴 날. 지난 이레 밖의 날은 새로 읽거나 채울 수 없으니, 하루를
- * 취소해 서른 날 안으로 다시 들어온 옛날이다 — 새로 생긴 것이 아니다.
- */
-export function freshDays(
-  days: string[],
-  seen: SeenGarden | null,
-  today: string,
-): string[] {
-  if (!seen) return [];
-  const from = addDays(today, -7);
-  return days.filter((day) => day >= from && !seen.days.includes(day));
-}
-
-export function isAsleep(days: string[], today: string): boolean {
-  const last = days[days.length - 1];
-  return Boolean(last) && daysApart(last, today) >= REST;
-}
-
-/** 오늘 읽기 전에 새싹이 자고 있었는지 */
-export function wasAsleep(days: string[], today: string): boolean {
-  return isAsleep(
-    days.filter((day) => day < today),
-    today,
-  );
-}
+import { dayKey } from '@/shared/lib/date';
 
 type Finished = { status: string; endedAt?: string; lastReadAt?: string };
 
@@ -78,8 +41,4 @@ export function yearsAfter(books: Finished[], until: string): number[] {
     to = Math.max(to, new Date(book.endedAt).getFullYear());
   }
   return Array.from({ length: to - from }, (_, i) => from + 1 + i);
-}
-
-export function houseDays(days: string[], books: Finished[]): Set<string> {
-  return new Set(finishedOn(days, books).keys());
 }

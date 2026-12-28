@@ -351,13 +351,16 @@ export default function ScanScreen() {
     }
   };
 
+  const write = () =>
+    router.replace({ pathname: '/ask', params: { bookId: params.bookId } });
+
   if (!available) {
     return (
       <Notice
         title="이 빌드에서는 글자를 읽지 못해요"
         body="글자 인식기는 개발 빌드에서만 돌아요 — Expo Go에서는 안 돼요. 지금은 문장을 직접 적어서 물어볼 수 있어요."
         action="문장 적어서 묻기"
-        onPress={() => router.replace('/ask')}
+        onPress={write}
         onBack={() => router.back()}
       />
     );
@@ -365,7 +368,7 @@ export default function ScanScreen() {
 
   if (!permission) return <View style={styles.screen} />;
 
-  if (!permission.granted) {
+  if (!permission.granted && !shot) {
     if (permission.canAskAgain) {
       requestPermission();
       return <View style={styles.screen} />;
@@ -373,9 +376,14 @@ export default function ScanScreen() {
     return (
       <Notice
         title="카메라 접근이 막혀 있어요"
-        body="설정에서 카메라 접근을 변경할 수 있어요."
-        action="설정 열기"
-        onPress={() => Linking.openSettings()}
+        body="앨범의 사진으로 고르거나 문장을 직접 적을 수 있어요."
+        action="앨범에서 고르기"
+        busy={reading}
+        onPress={pickFromAlbum}
+        others={[
+          { label: '직접 적기', onPress: write },
+          { label: '설정 열기', onPress: () => void Linking.openSettings() },
+        ]}
         onBack={() => router.back()}
       />
     );
@@ -505,13 +513,18 @@ function Notice({
   title,
   body,
   action,
+  busy,
   onPress,
+  others = [],
   onBack,
 }: {
   title: string;
   body: string;
   action: string;
+  busy?: boolean;
   onPress: () => void;
+  /** 그 밖의 길 */
+  others?: { label: string; onPress: () => void }[];
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -527,7 +540,21 @@ function Notice({
         <AppText style={styles.noticeBody}>{body}</AppText>
       </View>
       <View style={[styles.footer, { paddingBottom: insets.bottom + 10 }]}>
-        <ActionButton label={action} onPress={onPress} />
+        <ActionButton label={action} loading={busy} onPress={onPress} />
+        {others.length ? (
+          <View style={styles.others}>
+            {others.map((other) => (
+              <ActionButton
+                key={other.label}
+                label={other.label}
+                variant="subtle"
+                disabled={busy}
+                onPress={other.onPress}
+                style={styles.other}
+              />
+            ))}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -611,5 +638,7 @@ const styles = StyleSheet.create({
   noticeTitle: { ...type.heading2, color: color.text.primary, lineHeight: 30 },
   noticeBody: { ...type.label1, color: color.text.secondary, lineHeight: 23 },
 
-  footer: { paddingHorizontal: gutter, paddingTop: 12 },
+  footer: { paddingHorizontal: gutter, paddingTop: 12, gap: 10 },
+  others: { flexDirection: 'row', gap: 10 },
+  other: { flex: 1 },
 });

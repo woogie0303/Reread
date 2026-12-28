@@ -1,32 +1,46 @@
 import { useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 
 import type { Book } from '@/entities/book/model/types';
 import { BookCover } from '@/entities/book/ui/book-cover';
 import { color, type } from '@/shared/config';
-import { AppText, Icon, Tap } from '@/shared/ui';
+import {
+  AppText,
+  Icon,
+  pulledPast,
+  SwipeGrip,
+  Tap,
+  useSwipeClose,
+} from '@/shared/ui';
 import { BUBBLE, popIn, popOut } from './bubbles';
 
 export type Rect = { x: number; y: number; width: number; height: number };
 export type PickBook = (book: Book, from: Rect) => void;
 
 const COVER = { width: 66, height: 96 };
-/** 한 줄로 다 보이는 수. 이보다 많으면 책장이 마당만큼 커진다. */
-export const ROW_MAX = 3;
-const COLUMNS = 4;
+/** 이보다 좁으면 그림 표지에 제목이 서지 않아 책을 가려낼 수 없다 */
+const READABLE = 58;
+/** 한 줄에 네 권. 좁은 화면에서는 제목이 보이게 세 권으로 줄인다. */
+const columnsIn = (room: number, gap: number) =>
+  (room - gap * 3) / 4 >= READABLE ? 4 : 3;
+const ROW = { inset: 26, gap: 12 };
+/** 말풍선 한 줄로 다 보이는 수('책 추가' 자리를 뺀다). 이보다 많으면 책장이 마당만큼 커진다. */
+export const rowMax = (width: number) =>
+  columnsIn(width - ROW.inset, ROW.gap) - 1;
 
-const HEAD = 52;
+const HEAD = 66;
 const PLANK = 9;
 const GAP = 19;
 const GAP_TOP = 10;
 const GAP_END = 22;
 
-/** 폭이 좁은 기기에서는 표지를 줄여 한 줄에 넷을 지킨다 */
 function coverSize(room: number, gap: number) {
+  const columns = columnsIn(room, gap);
   const width = Math.min(
     COVER.width,
-    Math.floor((room - gap * (COLUMNS - 1)) / COLUMNS),
+    Math.floor((room - gap * (columns - 1)) / columns),
   );
   return { width, height: Math.round((width * COVER.height) / COVER.width) };
 }
@@ -47,7 +61,7 @@ export function ShelfRow({
   onPick: PickBook;
   onAdd: () => void;
 }) {
-  const size = coverSize(width - 26, 12);
+  const size = coverSize(width - ROW.inset, ROW.gap);
   return (
     <View style={styles.row}>
       {books.map((book) => (
@@ -71,7 +85,7 @@ export function ShelfRow({
   );
 }
 
-/** 네 권부터 — 마당만큼 커진 책장. 한 단에 네 권씩이고 위아래로 민다. */
+/** 네 권부터 — 마당만큼 커진 책장. 한 단에 네 권씩(좁으면 세 권)이고 위아래로 민다. */
 export function BigShelf({
   books,
   width,
@@ -93,19 +107,41 @@ export function BigShelf({
   onAdd: () => void;
   onClose: () => void;
 }) {
+  const swipe = useSwipeClose(onClose);
   const size = coverSize(width - 32, 10);
+  const columns = columnsIn(width - 32, 10);
   const rows = Array.from(
-    { length: Math.ceil(books.length / COLUMNS) },
-    (_, r) => books.slice(r * COLUMNS, (r + 1) * COLUMNS),
+    { length: Math.ceil(books.length / columns) },
+    (_, r) => books.slice(r * columns, (r + 1) * columns),
   );
   const full =
     HEAD + GAP_TOP + rows.length * (size.height + PLANK + GAP) - GAP + GAP_END;
+  const stacks = rows.map((row) => (
+    <View key={row[0].id}>
+      <View style={styles.stack}>
+        {Array.from({ length: columns }, (_, c) =>
+          row[c] ? (
+            <ShelfBook
+              key={row[c].id}
+              book={row[c]}
+              size={size}
+              hidden={row[c].id === taken}
+              onPick={onPick}
+            />
+          ) : (
+            <View key={c} style={{ width: size.width }} />
+          ),
+        )}
+      </View>
+      <View style={styles.plank} />
+    </View>
+  ));
   return (
     <Animated.View
       entering={popIn(400)}
       exiting={popOut}
       style={[
-        styles.big,
+        styles.place,
         {
           width,
           height: Math.min(height, full),
@@ -115,57 +151,45 @@ export function BigShelf({
       accessibilityViewIsModal
       onAccessibilityEscape={onClose}
     >
-      <View style={styles.head}>
-        <AppText
-          maxFontSizeMultiplier={1.6}
-          style={styles.title}
-          accessibilityRole="header"
-        >
-          읽는 책 {books.length}
-        </AppText>
-        <Tap
-          style={styles.action}
-          onPress={onAdd}
-          accessibilityRole="button"
-          accessibilityLabel="책 추가"
-        >
-          <Icon name="plus" size={23} color={color.primaryText} />
-        </Tap>
-        <Tap
-          style={styles.action}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="닫기"
-        >
-          <Icon name="close" size={20} color={color.text.secondary} />
-        </Tap>
-      </View>
-      <ScrollView
-        nestedScrollEnabled
-        contentContainerStyle={styles.stacks}
-        style={styles.scroll}
-      >
-        {rows.map((row) => (
-          <View key={row[0].id}>
-            <View style={styles.stack}>
-              {Array.from({ length: COLUMNS }, (_, c) =>
-                row[c] ? (
-                  <ShelfBook
-                    key={row[c].id}
-                    book={row[c]}
-                    size={size}
-                    hidden={row[c].id === taken}
-                    onPick={onPick}
-                  />
-                ) : (
-                  <View key={c} style={{ width: size.width }} />
-                ),
-              )}
+      <Animated.View style={[styles.big, swipe.style]}>
+        <GestureDetector gesture={swipe.gesture}>
+          <View style={styles.top}>
+            <SwipeGrip onClose={onClose} />
+            <View style={styles.head}>
+              <AppText
+                maxFontSizeMultiplier={1.6}
+                style={styles.title}
+                accessibilityRole="header"
+              >
+                읽는 책 {books.length}
+              </AppText>
+              <Tap
+                style={styles.action}
+                onPress={onAdd}
+                accessibilityRole="button"
+                accessibilityLabel="책 추가"
+              >
+                <Icon name="plus" size={23} color={color.primaryText} />
+              </Tap>
             </View>
-            <View style={styles.plank} />
           </View>
-        ))}
-      </ScrollView>
+        </GestureDetector>
+        {full > height ? (
+          <ScrollView
+            nestedScrollEnabled
+            contentContainerStyle={styles.stacks}
+            style={styles.scroll}
+            onScrollEndDrag={(e) => {
+              if (pulledPast(e.nativeEvent.contentOffset.y)) onClose();
+            }}
+          >
+            {stacks}
+          </ScrollView>
+        ) : (
+          /** 다 보이면 스크롤 틀을 두지 않는다 — iOS가 그 위쪽 끝을 흐리게 덮을 때가 있다 */
+          <View style={styles.stacks}>{stacks}</View>
+        )}
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -222,19 +246,18 @@ const styles = StyleSheet.create({
   },
   gone: { opacity: 0 },
 
+  place: { position: 'absolute', top: 12, left: 32 },
   big: {
-    position: 'absolute',
-    top: 12,
-    left: 32,
+    flex: 1,
     borderRadius: 26,
     backgroundColor: BUBBLE,
     boxShadow: `0px 4px 0px ${color.surface.edge}, 0px 10px 24px rgba(60,55,35,0.16)`,
   },
+  top: { height: HEAD },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: HEAD,
-    paddingTop: 8,
+    height: 44,
     paddingLeft: 18,
     paddingRight: 12,
   },

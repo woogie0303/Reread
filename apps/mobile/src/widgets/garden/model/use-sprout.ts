@@ -1,100 +1,92 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useIsFocused } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import type { Garden } from '@/entities/garden/model/types';
 import type { ItemSummary } from '@/entities/lexical-item/api/item.api';
-import { freshDays, isAsleep, wasAsleep } from '../lib/days';
-import { GROW_MS } from '../ui/growing-piece';
+import { isAsleep, newsOf, seenOf } from '../lib/news';
 import { useSeenGarden } from './use-seen-garden';
 
 /** 새싹의 짧은 말이 머무는 시간 */
 const SAY_MS = 4200;
-/** 화면이 자리 잡은 뒤에 자란다 */
-const SETTLE_MS = 350;
+/** 화면이 자리 잡은 뒤에 말한다 */
+const SETTLE_MS = 600;
 
 /** 새싹은 한 번에 하나만 말한다. */
 export type Speech = { kind: 'say'; text: string } | { kind: 'ask' } | null;
 
+const NONE: ReadonlySet<string> = new Set();
+
 /**
- * 마당에 무엇이 새로 생겼고 새싹이 지금 무슨 말을 하는지.
+ * 새싹이 지금 무슨 말을 하는지와, 이번에 새로 열린 물건.
  *
- * 앞의 것이 먼저다: 마당을 처음 보는 독자에게 하는 말 → 오늘 생긴 것 → 잠 → 오늘의 물음 →
- * 아직 읽은 날이 없을 때의 말. 책이 없으면 '책 추가하기'가 이 모두보다 앞이다(`GardenHome`).
+ * 앞의 것이 먼저다: 지난번에 본 뒤로 생긴 일 → 잠 → 오늘의 물음 → 아직 읽은 날이 없을 때의 말.
+ * 책이 없으면 '책 추가하기'가 이 모두보다 앞이다(`GardenHome`).
  */
 export function useSprout({
-  days,
+  garden,
   hasBooks,
   reader,
-  today,
   ask,
   askSeen,
   askReady,
+  onNews,
 }: {
-  days: string[] | undefined;
+  garden: Garden | undefined;
   hasBooks: boolean;
   reader: string | undefined;
-  today: string;
   ask: ItemSummary | undefined;
   askSeen: boolean;
   askReady: boolean;
+  /** 말을 시작할 때 — 새싹이 기뻐한다 */
+  onNews: () => void;
 }) {
-  const reduce = useReducedMotion();
+  const focused = useIsFocused();
   const { seen, moved, keep } = useSeenGarden(reader);
-  const [focused, setFocused] = useState(false);
-  const [growing, setGrowing] = useState(false);
   const [shout, setShout] = useState<string | null>(null);
   const [woken, setWoken] = useState(false);
+  const [fresh, setFresh] = useState(NONE);
 
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => {
-        setFocused(false);
-        setGrowing(false);
-        setShout(null);
-      };
-    }, []),
+  /** 놓고 옮기는 일로는 바뀌지 않는 것만 견준다 */
+  const now = garden ? JSON.stringify(seenOf(garden)) : undefined;
+  const last = useMemo(
+    () =>
+      seen
+        ? JSON.stringify({
+            readDays: seen.readDays,
+            lastReadOn: seen.lastReadOn,
+            open: seen.open,
+            houses: seen.houses,
+          })
+        : seen,
+    [seen],
   );
-
-  const fresh = useMemo(
-    () => new Set(days && !moved ? freshDays(days, seen ?? null, today) : []),
-    [days, moved, seen, today],
-  );
+  const settled = !moved && now === last;
 
   useEffect(() => {
-    if (!focused || !hasBooks || !days || seen === undefined) return;
-    if (fresh.size === 0) {
-      const same = seen?.days.join() === days.join();
-      if (same) return;
-      const timer = setTimeout(() => {
-        if (!seen && !moved && days.length > 0)
-          setShout('지금까지 읽은 날이 모두 여기 있어요');
-        keep(days);
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-    const start = setTimeout(() => {
-      setGrowing(true);
-      /** 지난 날만 채웠으면 말없이 생긴다 */
-      if (fresh.has(today))
-        setShout(
-          wasAsleep(days, today)
-            ? '다시 만나서 반가워요'
-            : '오늘 하나 자랐어요',
-        );
+    if (!focused || !garden || seen === undefined || settled) return;
+    const timer = setTimeout(() => {
+      const news = moved ? null : newsOf(seen, garden);
+      keep(seenOf(garden));
+      if (!news) return;
+      if (news.fresh.length)
+        setFresh((old) => new Set([...old, ...news.fresh]));
+      setShout(news.text);
+      onNews();
     }, SETTLE_MS);
-    const end = setTimeout(
-      () => {
-        setGrowing(false);
-        keep(days);
-      },
-      reduce ? SETTLE_MS + 50 : SETTLE_MS + GROW_MS + 50,
-    );
-    return () => {
-      clearTimeout(start);
-      clearTimeout(end);
-    };
-  }, [days, focused, fresh, hasBooks, keep, moved, reduce, seen, today]);
+    return () => clearTimeout(timer);
+  }, [focused, garden, keep, moved, onNews, seen, settled]);
+
+  /** 아직 읽은 날이 없는 독자에게 한 번. 띄워 두면 새싹이 걷지 못한다 */
+  const greeted = useRef(false);
+  const isNew = focused && settled && hasBooks && garden?.readDays === 0;
+  useEffect(() => {
+    if (!isNew || greeted.current) return;
+    const timer = setTimeout(() => {
+      greeted.current = true;
+      setShout('읽은 날마다 씨앗을 하나 받아요');
+    }, SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [isNew]);
 
   useEffect(() => {
     if (!shout) return;
@@ -102,31 +94,25 @@ export function useSprout({
     return () => clearTimeout(timer);
   }, [shout]);
 
-  /** 새로 생긴 것을 아직 보이지 않았으면 물음은 기다린다 — 두 말풍선이 겹치지 않게 */
-  const settled = seen?.days.join() === days?.join();
-  const asleep = Boolean(days && isAsleep(days, today)) && !woken && !shout;
-  const speech: Speech = !days
-    ? null
-    : shout
-      ? { kind: 'say', text: shout }
-      : asleep || !askReady || !settled
-        ? null
-        : ask
-          ? askSeen
-            ? null
-            : { kind: 'ask' }
-          : days.length === 0 && !seen?.grown
-            ? { kind: 'say', text: '읽은 날마다 하나씩 생겨요' }
-            : null;
+  const asleep =
+    Boolean(garden && isAsleep(garden.lastReadOn, garden.today)) &&
+    !woken &&
+    !shout;
+  const speech: Speech =
+    !garden || !hasBooks
+      ? null
+      : shout
+        ? { kind: 'say', text: shout }
+        : asleep || !askReady || !settled || !ask || askSeen
+          ? null
+          : { kind: 'ask' };
 
   return {
-    /** 지난번 마당을 읽기 전에는 무엇이 새것인지 몰라 그리지 않는다 */
-    isReady: seen !== undefined,
-    fresh,
-    growing,
+    focused,
     asleep,
-    glad: Boolean(shout),
     speech,
+    fresh,
+    clearFresh: () => setFresh(NONE),
     wake: () => setWoken(true),
   };
 }

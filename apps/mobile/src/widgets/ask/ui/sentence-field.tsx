@@ -31,6 +31,7 @@ export function SentenceField({
         value={value}
         onChangeText={onChangeText}
         multiline
+        maxFontSizeMultiplier={2}
         placeholder="막힌 문장을 그대로 옮겨 적어보세요"
         placeholderTextColor={color.text.meta}
         style={styles.input}

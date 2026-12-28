@@ -9,6 +9,7 @@ import {
 } from '@/entities/book/api/book.api';
 import { spineFor } from '@/entities/book/lib/spine';
 import { BookCover } from '@/entities/book/ui/book-cover';
+import { ApiError } from '@/shared/api/client';
 import { color, gutter, type } from '@/shared/config';
 import { EmptyState } from '@/shared/ui/empty-state';
 import {
@@ -20,6 +21,11 @@ import {
   SearchField,
   Tap,
 } from '@/shared/ui';
+
+/** 원서를 찾는 곳은 세 글자부터 받는다. 한글은 다른 곳에서 찾아 한 글자도 된다. */
+const isTooShort = (query: string) =>
+  query.trim().length < 3 &&
+  !/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(query);
 
 /**
  * 제목이나 지은이로 찾는다. 서버가 대신 불러오므로 앱에는 검색 키가 없다.
@@ -43,7 +49,14 @@ export default function BookSearchScreen() {
     return () => clearTimeout(timer);
   }, [query]);
   const typing = query.trim() !== settled.trim();
-  const { data: results, isFetching, isError } = useGetBookSearch(settled);
+  const {
+    data: results,
+    isFetching,
+    error,
+    refetch,
+  } = useGetBookSearch(settled);
+  /** 'the'처럼 너무 흔한 말 — 막힌 것이 아니라 더 적으면 된다 */
+  const broad = error instanceof ApiError && error.status === 422;
   const busy = typing || isFetching;
 
   const pick = (book: BookSearchResult) =>
@@ -95,8 +108,23 @@ export default function BookSearchScreen() {
              * 말하면 독자는 제목을 잘못 친 줄 알고 몇 번이고 다시 친다.
              */
             <View>
-              {isError ? (
-                <EmptyState mood="sleep" title="책 검색이 잠시 막혔어요" />
+              {broad ? (
+                <EmptyState title="제목을 조금 더 적어 주세요" />
+              ) : error ? (
+                <EmptyState
+                  mood="sleep"
+                  title="책 검색이 잠시 막혔어요"
+                  body="제목을 더 적거나 직접 입력해 주세요."
+                  action={
+                    <ActionButton
+                      label="다시 찾기"
+                      variant="subtle"
+                      onPress={() => void refetch()}
+                    />
+                  }
+                />
+              ) : isTooShort(query) ? (
+                <EmptyState title="제목이 짧으면 지은이도 함께 적어 주세요" />
               ) : (
                 <EmptyState
                   title="찾는 책이 없어요"
