@@ -42,7 +42,7 @@ export class NetworkError extends ApiError {
   }
 }
 
-/** 로그인이 끊겼다는 신호. 세션이 이걸 받아 로그인 화면으로 되돌린다. */
+/** 토큰이 죽었다는 신호. 세션이 이걸 받아 다시 들어간다(`onUnauthenticated`). */
 export class Unauthenticated extends ApiError {
   constructor() {
     super(401, '다시 로그인해 주세요.');
@@ -56,6 +56,24 @@ export class Unauthenticated extends ApiError {
 export function isUnreachable(error: unknown): boolean {
   if (!(error instanceof ApiError)) return true;
   return error.status === 0 || error.status === 429 || error.status >= 500;
+}
+
+const lost = new Set<() => void>();
+
+/**
+ * 쓰는 중에 토큰이 죽으면 부른다. 화면마다 따로 알아채면 어떤 화면은 '찾지 못했어요'라고
+ * 하고 앱을 껐다 켜야 정리된다 — 세션 한 곳이 듣고 다시 들어간다.
+ */
+export function onUnauthenticated(listener: () => void): () => void {
+  lost.add(listener);
+  return () => {
+    lost.delete(listener);
+  };
+}
+
+function unauthenticated(): Unauthenticated {
+  lost.forEach((listener) => listener());
+  return new Unauthenticated();
 }
 
 type Options = {
@@ -88,6 +106,54 @@ function timeZone(): string | undefined {
   }
 }
 
+/** 재발급은 이만큼만 기다린다 — 끝없이 기다리면 앱을 켤 때 스플래시에 갇힌다 */
+const REFRESH_TIMEOUT = 10_000;
+
+/** 새 토큰을 받는다. 거절은 `ApiError`로, 닿지 못했거나 답이 끊긴 것은 `NetworkError`로 던진다. */
+async function exchange(
+  refreshToken: string,
+  signal: AbortSignal,
+): Promise<Tokens> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+      signal,
+    });
+    if (response.ok) return (await response.json()) as Tokens;
+  } catch {
+    throw new NetworkError('인터넷 연결을 확인해주세요', false);
+  }
+  throw new ApiError(response.status, await readMessage(response));
+}
+
+/**
+ * 본문을 읽는 시간까지 한도에 넣는다. 그만 기다려도 토큰은 지우지 않는다 — 서버는 새 토큰이
+ * 처음 쓰일 때까지 앞의 토큰을 받아 주므로(`TokenService.rotate`) 그대로 다시 물으면 된다.
+ * `late`가 아니다 — 그 값은 부른 일이 서버에서 돌고 있을 수 있다는 뜻인데, 여기서는 401로
+ * 막힌 뒤라 아직 시작하지 않았다.
+ */
+async function exchangeInTime(refreshToken: string): Promise<Tokens> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new NetworkError('답이 너무 늦어지고 있어요.', false));
+      controller.abort();
+    }, REFRESH_TIMEOUT);
+  });
+  try {
+    return await Promise.race([
+      exchange(refreshToken, controller.signal),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let refreshing: Promise<string | null> | null = null;
 
 /**
@@ -104,22 +170,10 @@ async function refresh(): Promise<string | null> {
     const stored = await readTokens();
     if (!stored) return null;
 
-    let response: Response;
+    let tokens: Tokens;
     try {
-      response = await fetch(`${baseUrl()}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: stored.refresh }),
-      });
-    } catch {
-      throw new NetworkError('인터넷 연결을 확인해주세요', false);
-    }
-
-    if (!response.ok) {
-      const failure = new ApiError(
-        response.status,
-        await readMessage(response),
-      );
+      tokens = await exchangeInTime(stored.refresh);
+    } catch (failure) {
       /**
        * 서버가 잠깐 막힌 것(배포 중 502, 요청이 몰린 429)으로 토큰을 지우지 않는다 —
        * 익명 독자는 토큰이 기록에 닿는 유일한 길이라, 지우면 기록을 잃는다.
@@ -129,7 +183,6 @@ async function refresh(): Promise<string | null> {
       return null;
     }
 
-    const tokens = (await response.json()) as Tokens;
     await saveTokens(tokens);
     return tokens.accessToken;
   })().finally(() => {
@@ -184,9 +237,9 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     }
   } else if (response.status === 401 && !options.anonymous) {
     const renewed = await refresh();
-    if (!renewed) throw new Unauthenticated();
+    if (!renewed) throw unauthenticated();
     response = await send(renewed);
-    if (response.status === 401) throw new Unauthenticated();
+    if (response.status === 401) throw unauthenticated();
   } else if (response.status === 401) {
     throw new Unauthenticated();
   }

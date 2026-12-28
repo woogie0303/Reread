@@ -2,7 +2,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGetBook, useUpdateBook } from '@/entities/book/api/book.api';
 import type { Book } from '@/entities/book/model/types';
 import { color, gutter } from '@/shared/config';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import { useSubmitLock } from '@/shared/lib/use-submit-lock';
 import { ActionButton, ScreenHeader } from '@/shared/ui';
 import { BookAdd, type BookDraft } from '@/widgets/book-add/ui/book-add';
@@ -78,10 +78,7 @@ function EditForm({ book }: { book: Book }) {
       router.back();
     } catch (error) {
       lock.release();
-      Alert.alert(
-        '고치지 못했어요',
-        error instanceof Error ? error.message : '',
-      );
+      alertFailure('고치지 못했어요', error);
     }
   };
 

@@ -16,6 +16,7 @@ import {
 } from '@/entities/lexical-item/api/item.api';
 import { isUnreachable } from '@/shared/api/client';
 import { color, gutter, type } from '@/shared/config';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import {
   ActionButton,
   AppText,
@@ -134,11 +135,7 @@ export default function ItemScreen() {
                     stopSelecting();
                   }
                 },
-                onError: (failure) =>
-                  Alert.alert(
-                    '지우지 못했어요',
-                    failure instanceof Error ? failure.message : '',
-                  ),
+                onError: (failure) => alertFailure('지우지 못했어요', failure),
               },
             ),
         },

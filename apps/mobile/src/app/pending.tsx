@@ -20,6 +20,8 @@ import { toBook } from '@/entities/book/api/book.api';
 import { useDeleteSentence } from '@/entities/sentence/api/sentence.api';
 import { showRewarded } from '@/shared/ads/ads';
 import { color, gutter } from '@/shared/config';
+import { Unauthenticated } from '@/shared/api/client';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import { savedLabel } from '@/shared/lib/date';
 import { useSession } from '@/shared/session/session';
 import {
@@ -85,7 +87,8 @@ export default function PendingScreen() {
       );
     } catch (error) {
       const failure = explainAskError(error);
-      Alert.alert(failure.title, failure.message);
+      if (!(error instanceof Unauthenticated))
+        Alert.alert(failure.title, failure.message);
     }
   }
 
@@ -101,11 +104,7 @@ export default function PendingScreen() {
         style: 'destructive',
         onPress: () =>
           remove.mutate(sentenceId, {
-            onError: (error) =>
-              Alert.alert(
-                '지우지 못했어요',
-                error instanceof Error ? error.message : '',
-              ),
+            onError: (error) => alertFailure('지우지 못했어요', error),
           }),
       },
     ]);
@@ -124,10 +123,7 @@ export default function PendingScreen() {
       }
       await claim.mutateAsync();
     } catch (error) {
-      Alert.alert(
-        '질문을 받지 못했어요',
-        error instanceof Error ? error.message : '잠시 뒤에 다시 해주세요.',
-      );
+      alertFailure('질문을 받지 못했어요', error, '잠시 뒤에 다시 해주세요.');
     } finally {
       setWatching(false);
     }

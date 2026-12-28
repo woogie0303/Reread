@@ -32,6 +32,7 @@ import {
 } from '@/entities/sentence/lib/delete-impact';
 import { buildFeed } from '@/entities/sentence/lib/feed';
 import { color, gutter, type } from '@/shared/config';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import {
   AppText,
   AskIcon,
@@ -113,10 +114,7 @@ export default function SentenceScreen() {
       await addThought.mutateAsync(text);
     } catch (error) {
       stickToEnd.current = false;
-      Alert.alert(
-        '남기지 못했어요',
-        error instanceof Error ? error.message : '',
-      );
+      alertFailure('남기지 못했어요', error);
       throw error;
     }
   };
@@ -129,11 +127,7 @@ export default function SentenceScreen() {
         style: 'destructive',
         onPress: () =>
           removeThought.mutate(thoughtId, {
-            onError: (error) =>
-              Alert.alert(
-                '지우지 못했어요',
-                error instanceof Error ? error.message : '',
-              ),
+            onError: (error) => alertFailure('지우지 못했어요', error),
           }),
       },
     ]);
@@ -188,11 +182,7 @@ export default function SentenceScreen() {
           /** '마음에 들었던 문장'에서 열었는데 뺐으면 이 문장은 이제 그 목록에 없다 */
           if (!next && threadMode) router.back();
         },
-        onError: (error) =>
-          Alert.alert(
-            '바꾸지 못했어요',
-            error instanceof Error ? error.message : '',
-          ),
+        onError: (error) => alertFailure('바꾸지 못했어요', error),
       },
     );
   };
@@ -240,10 +230,7 @@ export default function SentenceScreen() {
       showToast('문장을 삭제했어요');
       router.back();
     } catch (error) {
-      Alert.alert(
-        '지우지 못했어요',
-        error instanceof Error ? error.message : '',
-      );
+      alertFailure('지우지 못했어요', error);
     }
   };
 
@@ -259,10 +246,7 @@ export default function SentenceScreen() {
       showToast('담은 표현을 지웠어요');
       router.back();
     } catch (error) {
-      Alert.alert(
-        '지우지 못했어요',
-        error instanceof Error ? error.message : '',
-      );
+      alertFailure('지우지 못했어요', error);
     }
   };
 

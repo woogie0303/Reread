@@ -29,6 +29,7 @@ export function ReadingCalendar({
   year,
   month,
   days,
+  failed = false,
   canPrev,
   canNext,
   onPrevMonth,
@@ -39,6 +40,8 @@ export function ReadingCalendar({
   month: number;
   /** 받아오는 중이면 없다 — 그동안 칸은 빈 채로 선다 */
   days?: ReadingCalendarDay[];
+  /** 받지 못했다. `days`가 있으면 전에 받은 것이라 그대로 보인다. */
+  failed?: boolean;
   canPrev: boolean;
   canNext: boolean;
   onPrevMonth: () => void;
@@ -155,8 +158,16 @@ export function ReadingCalendar({
                         : { key: monthKey, day },
                     )
                   }
+                  /** 아직 모르는 날을 '기록이 없어요'라고 하지 않는다 */
+                  disabled={!days}
                   accessibilityRole="button"
-                  accessibilityLabel={`${dayLabel(day.date)}, ${summary(day)}`}
+                  accessibilityLabel={`${dayLabel(day.date)}, ${
+                    days
+                      ? summary(day)
+                      : failed
+                        ? '불러오지 못했어요'
+                        : '불러오는 중이에요'
+                  }`}
                 />
               ) : (
                 <View key={d} style={[styles.cell, styles.blank]} />

@@ -67,6 +67,12 @@ export default function ReadingReportScreen() {
   /** 셋 중 하나라도 못 받으면 숫자가 0으로 보인다 — 기록이 없는 것처럼 말하지 않는다 */
   const failed = [genres, rangeQuery, weekQuery].filter((q) => !q.data);
 
+  /** 달력도 함께 다시 받는다 — 위가 살아난 뒤 달력에서 한 번 더 누르게 하지 않는다 */
+  const retry = () => {
+    failed.forEach((query) => void query.refetch());
+    if (calendar.isError) void calendar.refetch();
+  };
+
   const prevMonth = () => {
     if (month === 1) {
       setYear((y) => y - 1);
@@ -103,10 +109,7 @@ export default function ReadingReportScreen() {
             color={color.text.assistive}
           />
         ) : failed.length ? (
-          <LoadFailed
-            error={failed[0].error}
-            onRetry={() => failed.forEach((query) => void query.refetch())}
-          />
+          <LoadFailed error={failed[0].error} onRetry={retry} />
         ) : empty && !calendar.isError ? (
           <EmptyState
             mark="no-history"
@@ -156,6 +159,7 @@ export default function ReadingReportScreen() {
               year={year}
               month={month}
               days={calendar.data}
+              failed={calendar.isError}
               canPrev={canPrev}
               canNext={canNext}
               onPrevMonth={prevMonth}

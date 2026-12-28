@@ -9,6 +9,7 @@ import { useGetItems } from '@/entities/lexical-item/api/item.api';
 import { useDeleteAccount } from '@/entities/reader/api/reader.api';
 import { useGetReadingWeek } from '@/entities/reading/api/reading.api';
 import { PRIVACY_POLICY_URL, color, gutter, type } from '@/shared/config';
+import { alertFailure } from '@/shared/lib/alert-failure';
 import { useSession } from '@/shared/session/session';
 import {
   ActionButton,
@@ -76,21 +77,20 @@ export default function MyScreen() {
         {
           text: '삭제',
           style: 'destructive',
-          onPress: () =>
-            deleteAccount.mutate(undefined, {
-              onSuccess: async () => {
-                await forget();
-                router.replace('/');
-                showToast('계정을 삭제했어요');
-              },
-              onError: (error) =>
-                Alert.alert(
-                  '삭제하지 못했어요',
-                  error instanceof Error
-                    ? error.message
-                    : '잠시 후 다시 시도해 주세요.',
-                ),
-            }),
+          onPress: async () => {
+            /** `mutate`의 `onSuccess`는 그사이 이 화면이 사라지면 불리지 않는다 */
+            try {
+              await forget(deleteAccount.mutateAsync);
+              router.replace('/');
+              showToast('계정을 삭제했어요');
+            } catch (error) {
+              alertFailure(
+                '삭제하지 못했어요',
+                error,
+                '잠시 후 다시 시도해 주세요.',
+              );
+            }
+          },
         },
       ],
     );
