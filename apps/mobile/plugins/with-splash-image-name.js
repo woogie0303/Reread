@@ -5,7 +5,7 @@ const { withFinalizedMod } = require('expo/config-plugins');
 /** expo-splash-screen이 붙이는 이름 */
 const FROM = 'SplashScreenLogo';
 /** 시작 화면의 그림을 바꿀 때마다 이 이름도 바꾼다 */
-const TO = 'SplashSprout';
+const TO = 'SplashHop';
 
 /**
  * iOS는 시작 화면의 그림을 이름으로 기억한다. 같은 이름으로 그림만 바꾸면 업데이트한 기기에서

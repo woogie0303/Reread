@@ -41,9 +41,11 @@ import { BookActions } from '@/widgets/book-hero/ui/book-hero';
 /** 책 한 권의 기록 — 홈이나 서랍의 출처 표시에서 들어온다. */
 export default function BookScreen() {
   /** tab — 방금 담은 곳을 펴서 보여줄 때 넘어온다(예: 촬영에서 '마음에 든 문장') */
-  const { id, tab, from } = useLocalSearchParams<{
+  const { id, tab, kept, from } = useLocalSearchParams<{
     id: string;
     tab?: BookTab;
+    /** 담을 때마다 다른 값 — 이미 열려 있던 화면도 `tab`을 맨 위부터 다시 편다 */
+    kept?: string;
     /** 홈 화면 위젯을 눌러 왔다 */
     from?: 'widget';
   }>();
@@ -189,6 +191,7 @@ export default function BookScreen() {
         }
       />
       <ScrollView
+        key={kept}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
         style={styles.scroll}

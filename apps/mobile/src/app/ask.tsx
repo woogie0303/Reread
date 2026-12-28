@@ -38,6 +38,7 @@ import {
   ToastHost,
   showToast,
 } from '@/shared/ui';
+import { useLandOnBook } from '@/widgets/book-detail/lib/use-land-on-book';
 import { draftOf, dropDraft, keepDraft } from '@/widgets/ask/model/drafts';
 import { SentenceField } from '@/widgets/ask/ui/sentence-field';
 import { WordPicker } from '@/widgets/ask/ui/word-picker';
@@ -76,6 +77,7 @@ export default function AskScreen() {
   const [height, setHeight] = useState(windowHeight);
   const router = useRouter();
   const openScan = useOpenScan();
+  const landOnBook = useLandOnBook();
 
   const params = useLocalSearchParams<Params>();
   /** 담아둔 문장을 묻는 길 — 글은 그 문장 그대로다 */
@@ -230,10 +232,7 @@ export default function AskScreen() {
       });
       dropDraft(draftKey);
       recordPage();
-      router.replace({
-        pathname: '/book/[id]',
-        params: { id: book.id, tab: 'liked' },
-      });
+      landOnBook(book.id, 'liked');
     } catch (error) {
       if (isAnonymousLimit(error)) {
         offerSignIn(() => router.push('/sign-in'));

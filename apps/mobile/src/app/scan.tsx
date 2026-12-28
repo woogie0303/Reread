@@ -47,6 +47,7 @@ import {
   showToast,
   Tap,
 } from '@/shared/ui';
+import { useLandOnBook } from '@/widgets/book-detail/lib/use-land-on-book';
 import { AskSheet } from '@/widgets/capture/ui/ask-sheet';
 import type { SheetSentence } from '@/widgets/capture/ui/ask-sentence';
 import { PhotoPicker, type Shot } from '@/widgets/capture/ui/photo-picker';
@@ -71,6 +72,7 @@ type Params = { bookId?: string };
 export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const landOnBook = useLandOnBook();
   const params = useLocalSearchParams<Params>();
 
   const camera = useRef<CameraView>(null);
@@ -310,10 +312,7 @@ export default function ScanScreen() {
           params: { id: answered[0].sentence!._id, reveal: '1' },
         });
       } else if (answered.length) {
-        router.replace({
-          pathname: '/book/[id]',
-          params: { id: book.id, tab: 'items' },
-        });
+        landOnBook(book.id, 'items');
       } else {
         router.replace('/pending');
       }
@@ -338,10 +337,7 @@ export default function ScanScreen() {
         });
       }
       recordPage();
-      router.replace({
-        pathname: '/book/[id]',
-        params: { id: book.id, tab: 'liked' },
-      });
+      landOnBook(book.id, 'liked');
     } catch (error) {
       if (isAnonymousLimit(error)) {
         offerSignIn(() => router.push('/sign-in'));
