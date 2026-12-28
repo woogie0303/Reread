@@ -60,6 +60,9 @@ const LOOKBACK = 400;
 /** 며칠 전까지 채울 수 있는지 */
 export const BACKFILL_DAYS = 7;
 
+/** 어느 책에 쪽수를 적은 하루. 책과 하루마다 하나다. */
+export type PagesDay = { day: Day; at?: Date };
+
 @Injectable()
 export class ReadingService {
   private readonly log = new Logger(ReadingService.name);
@@ -365,6 +368,58 @@ export class ReadingService {
       `${last.slice(0, 7)}-01`,
       last,
     );
+  }
+
+  /**
+   * 그 해의 **읽은 날만**, 날짜순으로. 달력의 칸을 채우는 `month`와 달리 빈 날은 뺀다 — 한 해를
+   * 이어진 땅 하나로 그리는 화면이라 빈 날이 필요 없다.
+   */
+  async year(readerId: string, year: number): Promise<ReadingDayView[]> {
+    const days = await this.views(
+      new Types.ObjectId(readerId),
+      `${year}-01-01`,
+      `${year}-12-31`,
+    );
+    return days.filter((day) => day.read);
+  }
+
+  /** 지금까지 읽은 날 전부, 오래된 날부터 */
+  async readDays(readerId: string): Promise<Day[]> {
+    const owner = new Types.ObjectId(readerId);
+    const [logged, marked] = await Promise.all([
+      this.logs.aggregate<{ _id: Day }>([
+        { $match: { readerId: owner, pages: { $gt: 0 } } },
+        { $group: { _id: LOG_DAY } },
+      ]),
+      this.days
+        .find({ readerId: owner, 'marks.0': { $exists: true } }, { day: 1 })
+        .lean(),
+    ]);
+    const found = new Set([
+      ...logged.map((row) => row._id),
+      ...marked.map((row) => row.day),
+    ]);
+    return [...found].sort();
+  }
+
+  /** 책마다 쪽수를 적은 날과 처음 적은 시각 */
+  async pagesByBook(
+    owner: Types.ObjectId,
+    bookIds: Types.ObjectId[],
+  ): Promise<Map<string, PagesDay[]>> {
+    const rows = await this.logs
+      .find(
+        { readerId: owner, bookId: { $in: bookIds }, pages: { $gt: 0 } },
+        { bookId: 1, day: 1, createdAt: 1 },
+      )
+      .lean<{ bookId: Types.ObjectId; day: Date; createdAt?: Date }[]>();
+    const byBook = new Map<string, PagesDay[]>();
+    for (const { bookId, day, createdAt } of rows) {
+      const days = byBook.get(String(bookId)) ?? [];
+      days.push({ day: dayOfLog(day), at: createdAt });
+      byBook.set(String(bookId), days);
+    }
+    return byBook;
   }
 
   private async day(owner: Types.ObjectId, day: Day): Promise<ReadingDayView> {

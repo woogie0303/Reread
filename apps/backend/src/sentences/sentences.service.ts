@@ -12,6 +12,7 @@ import { Book } from '../books/book.schema';
 import { LexicalItem } from '../items/lexical-item.schema';
 import { Reader } from '../readers/reader.schema';
 import { ReadingService } from '../reading/reading.service';
+import { sameSentence } from './same-sentence';
 import { Sentence, type SentenceDocument } from './sentence.schema';
 import type {
   CreateSentenceDto,
@@ -47,6 +48,11 @@ export class SentencesService {
     const book = await this.books.findOne({ _id: dto.bookId, readerId: owner });
     if (!book) throw new NotFoundException('그 책을 찾지 못했어요.');
     assertPageInBook(book, dto.page);
+    const kept = await this.alreadyKept(owner, dto);
+    if (kept) {
+      await this.reading.markSentence(readerId, zone);
+      return kept;
+    }
     await this.assertRoomForAnonymous(owner);
 
     const sentence = await this.sentences.create({
@@ -56,6 +62,30 @@ export class SentencesService {
     });
     await this.reading.markSentence(readerId, zone);
     return sentence;
+  }
+
+  /**
+   * 답을 못 받고 다시 보낸 '담기'면 앞서 담은 문장. 물어본 문장은 고르지 않는다 — 그 줄은
+   * '마음에 든 문장'에 서지 않아서, 돌려주면 담았는데 보이지 않는다.
+   */
+  private async alreadyKept(
+    owner: Types.ObjectId,
+    { bookId, text, page, note }: CreateSentenceDto,
+  ): Promise<SentenceDocument | null> {
+    const found = await this.sentences
+      .find({
+        ...sameSentence(owner, new Types.ObjectId(bookId), { text, page }),
+        ...(note !== undefined && { note }),
+      })
+      .sort({ createdAt: 1 });
+    for (const sentence of found) {
+      const asked = await this.asks.exists({
+        readerId: owner,
+        sentenceId: sentence._id,
+      });
+      if (!asked) return sentence;
+    }
+    return null;
   }
 
   /**

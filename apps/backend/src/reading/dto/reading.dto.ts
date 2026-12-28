@@ -9,13 +9,15 @@ import {
   Min,
 } from 'class-validator';
 
-export class ReadingMonthQuery {
+export class ReadingYearQuery {
   @Type(() => Number)
   @IsInt()
   @Min(2000)
   @Max(2100)
   year!: number;
+}
 
+export class ReadingMonthQuery extends ReadingYearQuery {
   /** 1~12 — 자바스크립트 Date와 달리 0부터 세지 않는다 */
   @Type(() => Number)
   @IsInt()

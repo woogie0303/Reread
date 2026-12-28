@@ -10,6 +10,8 @@ import { AsksModule } from './asks/asks.module';
 import { AuthModule } from './auth/auth.module';
 import { BooksModule } from './books/books.module';
 import { RateLimitGuard, rateLimitOptions } from './common/rate-limit';
+import { FeaturesController } from './features/features.controller';
+import { GardenModule } from './garden/garden.module';
 import { ItemsModule } from './items/items.module';
 import { ReadersModule } from './readers/readers.module';
 import { ReadingModule } from './reading/reading.module';
@@ -34,9 +36,10 @@ import { SentencesModule } from './sentences/sentences.module';
     SentencesModule,
     ItemsModule,
     ReadingModule,
+    GardenModule,
     RetellsModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, FeaturesController],
   providers: [
     AppService,
     /** 잡히지 않은 서버 오류(5xx)를 Sentry로 보낸다. 4xx(HttpException)는 보내지 않는다 */
