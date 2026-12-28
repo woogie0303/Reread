@@ -57,12 +57,14 @@ export type ApiBook = {
   author: string;
   pages?: number;
   cover?: string;
+  /** 그림 표지의 번호(0~1727). 서버가 고른다 — 앱이 보내면 거절한다. 옛 서버에는 없다. */
+  coverArt?: number | null;
   genre?: Genre;
   spine: string[];
   currentPage: number;
   /** 홈 맨 위에 고정한 책 — 한 독자에 한 권뿐 */
   pinned?: boolean;
-  /** 등록한 때 — 고정한 책이 없을 때 맨 위에 설 책을 이걸로 고른다 */
+  /** 등록한 때 — 아직 안 읽은 책은 이걸로 다른 책의 읽은 때와 견준다 */
   createdAt?: string;
   startedAt?: string;
   lastReadAt?: string;

@@ -7,11 +7,11 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { color, shadow, type } from '@/shared/config';
+import { color, ledge, type } from '@/shared/config';
 import { Tap } from './pressable-row';
 import { AppText } from './text';
 
-type Variant = 'primary' | 'ink' | 'subtle';
+type Variant = 'primary' | 'subtle';
 
 /**
  * 화면 아래에 놓이는 한 줄짜리 행동. 포인트 색은 화면당 하나뿐이다.
@@ -61,7 +61,7 @@ export function ActionButton({
       accessibilityRole="button"
       accessibilityLabel={aside ? `${label} ${aside}` : label}
       accessibilityState={{ disabled: off, busy: Boolean(loading) }}
-      style={[styles.base, v.container, off ? styles.off : null, style]}
+      style={[styles.base, v.container, off ? v.off : null, style]}
     >
       <View style={styles.inner}>
         {loading ? (
@@ -70,10 +70,14 @@ export function ActionButton({
           icon
         )}
         {iconOnly && (icon || loading) ? null : (
-          <AppText style={[styles.label, v.label]}>{label}</AppText>
+          <AppText maxFontSizeMultiplier={1.5} style={[styles.label, v.label]}>
+            {label}
+          </AppText>
         )}
         {aside && !iconOnly ? (
-          <AppText style={[styles.aside, v.aside]}>{aside}</AppText>
+          <AppText maxFontSizeMultiplier={1.5} style={[styles.aside, v.aside]}>
+            {aside}
+          </AppText>
         ) : null}
       </View>
     </Tap>
@@ -85,36 +89,34 @@ const VARIANTS = {
     container: {
       backgroundColor: color.primary,
       height: 52,
-      ...shadow.primary,
+      ...ledge(color.primaryStrong),
     },
+    /** 두께까지 함께 거둔다 — 누를 수 없는 것은 솟아 있지 않다 */
+    off: { backgroundColor: color.primaryOff, boxShadow: 'none' },
     label: { color: color.text.onInk, fontSize: 16 },
     aside: { color: color.text.onInkMuted },
   },
-  ink: {
-    container: { backgroundColor: color.surface.ink, height: 52 },
-    label: { color: color.text.onInk, fontSize: 15 },
-    aside: { color: color.text.onInkMuted },
-  },
   subtle: {
-    container: { backgroundColor: color.fill.default, height: 48 },
-    label: { color: color.text.body, fontSize: 15 },
+    container: {
+      backgroundColor: color.surface.card,
+      height: 48,
+      borderWidth: 1,
+      borderColor: color.primaryLine,
+      ...ledge(color.primaryEdge),
+    },
+    off: { opacity: 0.42, boxShadow: 'none' },
+    label: { color: color.primaryText, fontSize: 15 },
     aside: { color: color.text.meta },
   },
 } as const;
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: 14,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  /** 떠 있는 그림자까지 함께 거둔다 — 누를 수 없는 것은 떠 있지 않다 */
-  off: {
-    opacity: 0.42,
-    shadowOpacity: 0,
-    elevation: 0,
-  },
   inner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  label: { fontWeight: '600' },
+  label: { fontWeight: '700' },
   aside: { ...type.label2, fontWeight: '500' },
 });

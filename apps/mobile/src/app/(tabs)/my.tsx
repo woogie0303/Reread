@@ -3,22 +3,30 @@ import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useGetAskQuota } from '@/entities/ask/api/ask.api';
-import { usagePercent } from '@/entities/ask/lib/quota';
+import { refillLabel, usagePercent } from '@/entities/ask/lib/quota';
 import { useGetBooks } from '@/entities/book/api/book.api';
 import { useGetItems } from '@/entities/lexical-item/api/item.api';
 import { useDeleteAccount } from '@/entities/reader/api/reader.api';
 import { useGetReadingWeek } from '@/entities/reading/api/reading.api';
-import { PRIVACY_POLICY_URL, color, gutter, type } from '@/shared/config';
+import {
+  PRIVACY_POLICY_URL,
+  cardSurface,
+  color,
+  gutter,
+  type,
+} from '@/shared/config';
 import { alertFailure } from '@/shared/lib/alert-failure';
 import { useSession } from '@/shared/session/session';
 import {
-  ActionButton,
-  AltPanel,
   AppText,
-  DisclosureRow,
+  Card,
+  Icon,
+  Keepsake,
+  LoneSprout,
   ProgressBar,
   showToast,
   Tap,
+  useTabBarSpace,
 } from '@/shared/ui';
 import { ReminderSettings } from '@/widgets/review-reminder/ui/reminder-settings';
 
@@ -35,6 +43,7 @@ import { ReminderSettings } from '@/widgets/review-reminder/ui/reminder-settings
  */
 export default function MyScreen() {
   const insets = useSafeAreaInsets();
+  const tabBar = useTabBarSpace();
   const router = useRouter();
   const { signOut, forget, reader: session } = useSession();
   /** 로그인 없이 쓰는 중 — 로그아웃하면 기록에 다시 닿을 길이 없어서 그 대신 로그인을 권한다 */
@@ -44,9 +53,6 @@ export default function MyScreen() {
   const { data: items } = useGetItems();
   const { data: quota } = useGetAskQuota();
   const { data: week } = useGetReadingWeek();
-  /** 아직 못 받은 수는 0이 아니라 '–'다 — 0은 기록이 사라진 것처럼 읽힌다 */
-  const count = (n: number | undefined, unit: string) =>
-    n === undefined ? '–' : `${n}${unit}`;
   const finished = books?.filter((b) => b.status === 'finished').length;
   const again = items?.filter((i) => i.met > 1).length;
   const left = quota?.remaining ?? 0;
@@ -98,123 +104,154 @@ export default function MyScreen() {
   return (
     <View style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
-        <AppText style={styles.title}>마이</AppText>
+        <AppText maxFontSizeMultiplier={1.6} style={styles.title}>
+          마이
+        </AppText>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: tabBar + gutter },
+        ]}
         style={styles.scroll}
       >
         {anonymous ? (
-          <DisclosureRow
-            title="로그인하기"
-            body="로그인하면 담아둔 기록을 지키고, 이번 달 질문도 더 생겨요."
+          <Tap
             onPress={() => router.push('/sign-in')}
-          />
+            accessibilityRole="button"
+            style={styles.login}
+          >
+            <LoneSprout mood="awake" size={50} />
+            <View style={styles.loginText}>
+              <AppText maxFontSizeMultiplier={1.8} style={styles.loginTitle}>
+                로그인하기
+              </AppText>
+              <AppText maxFontSizeMultiplier={1.8} style={styles.loginBody}>
+                기록을 지키고 질문도 늘려요
+              </AppText>
+            </View>
+            <Icon name="chevronRight" size={16} color={color.text.assistive} />
+          </Tap>
         ) : null}
 
         {/*
           사용량은 늘 보인다 — 숨겼다가 다 썼을 때 처음 보이면 독자는 속았다고 느낀다.
-          금액도 횟수도 아니라 쓴 비율로만 말한다(`usagePercent`). 0%에서 시작해 물을
-          때마다 그 질문이 실제로 쓴 만큼 오른다.
+          금액도 횟수도 아니라 쓴 비율로만 말한다(`usagePercent`).
         */}
-        <AltPanel style={styles.quotaPanel}>
+        <Card style={styles.quota}>
           <View style={styles.quotaHead}>
-            <AppText style={styles.quotaLabel}>이번 달 사용량</AppText>
+            <AppText style={styles.quotaLabel}>이번 달 질문</AppText>
             <AppText style={styles.quotaValue}>
-              {count(quota && used, '%')}
+              {quota ? `${used}% 사용` : '–'}
             </AppText>
           </View>
           <ProgressBar
             value={ratio}
             fill={ratio >= 0.8 ? color.status.cautionary : color.primary}
+            edge={
+              ratio >= 0.8 ? color.status.cautionaryEdge : color.primaryStrong
+            }
           />
-          {!quota ? null : left > 0 ? (
+          {quota && left <= 0 ? (
             <AppText style={styles.quotaHint}>
-              {used === 0
-                ? '물어볼 때마다 쓴 만큼 올라가요.'
-                : '한 번에 여러 문장을 물으면 조금 더 올라가요.'}
+              {refillLabel(quota.resetsOn)}에 다시 물어볼 수 있어요
             </AppText>
-          ) : (
-            <AppText style={styles.quotaHint}>
-              다 쓰셨어요. 담은 문장은 다음 달에 다시 물어볼 수 있어요.
-            </AppText>
-          )}
-        </AltPanel>
+          ) : null}
+        </Card>
 
-        <AltPanel style={styles.statsPanel}>
-          <Row label="담아둔 표현" value={count(items?.length, '개')} />
-          <Row label="다시 만난 표현" value={count(again, '개')} />
-          <Row label="이번 주에 읽은 날" value={count(week?.days, '일')} />
-        </AltPanel>
+        <View style={styles.stats}>
+          <Stat label="담은 표현" value={items?.length} />
+          <Stat label="다시 만남" value={again} />
+          <Stat label="이번 주 읽은 날" value={week?.days} />
+        </View>
 
-        {/* 읽는 중이 아닌 책은 홈에 서지 않는다 — 다시 찾아갈 길이 여기다 */}
-        <DisclosureRow
-          eyebrow="다 읽은 책"
-          title={count(finished, '권')}
-          onPress={() => router.push('/bookshelf')}
-        />
-
-        <ReminderSettings />
-
-        <DisclosureRow
-          title="사용 방법"
-          body="찍고, 묻고, 다시 만나는 흐름을 다시 볼 수 있어요."
-          onPress={() => router.push('/onboarding')}
-        />
-
-        <DisclosureRow
-          title="개인정보 처리방침"
-          onPress={() =>
-            Linking.openURL(PRIVACY_POLICY_URL).catch(() =>
-              Alert.alert('열지 못했어요', '잠시 뒤에 다시 시도해 주세요.'),
-            )
-          }
-        />
-
-        {/* 나가는 문은 쌓인 것들과 한 덩어리로 두지 않는다 */}
-        {anonymous ? null : (
-          <View style={styles.exit}>
-            <ActionButton
-              label="로그아웃"
-              variant="subtle"
-              onPress={confirmSignOut}
-            />
-          </View>
-        )}
-
-        {/*
-          되돌릴 수 없는 일은 눈에 띄는 버튼으로 세우지 않고, 찾으면 닿는 곳에 조용히 둔다.
-          익명 독자에게는 지울 계정이 없다 — 만든 적 없는 계정을 지우라는 말은 어색하고,
-          그만 쓰려면 앱을 지우면 된다.
-        */}
-        {anonymous ? null : (
+        <Card style={styles.list}>
+          {/* 읽는 중이 아닌 책은 홈에 서지 않는다 — 다시 찾아갈 길이 여기다 */}
           <Tap
-            onPress={confirmDelete}
-            disabled={deleteAccount.isPending}
+            onPress={() => router.push('/bookshelf')}
             accessibilityRole="button"
-            accessibilityLabel="계정 삭제"
-            style={styles.delete}
+            style={styles.row}
           >
-            <AppText style={styles.deleteLabel}>
-              {deleteAccount.isPending ? '삭제하는 중…' : '계정 삭제'}
+            <Keepsake name="books" />
+            <AppText style={styles.rowTitle}>다 읽은 책</AppText>
+            <AppText style={styles.rowValue}>
+              {finished === undefined ? '–' : `${finished}권`}
             </AppText>
+            <Icon name="chevronRight" size={16} color={color.text.assistive} />
           </Tap>
-        )}
+          <View style={styles.rule} />
+          <ReminderSettings />
+          <View style={styles.rule} />
+          <Tap
+            onPress={() => router.push('/onboarding')}
+            accessibilityRole="button"
+            style={styles.row}
+          >
+            <Keepsake name="bench" />
+            <AppText style={styles.rowTitle}>사용 방법</AppText>
+            <Icon name="chevronRight" size={16} color={color.text.assistive} />
+          </Tap>
+        </Card>
+
+        <View style={styles.exits}>
+          <TextLink
+            label="개인정보 처리방침"
+            onPress={() =>
+              Linking.openURL(PRIVACY_POLICY_URL).catch(() =>
+                Alert.alert('열지 못했어요', '잠시 뒤에 다시 시도해 주세요.'),
+              )
+            }
+          />
+          {/* 익명 독자에게는 나갈 계정도, 지울 계정도 없다 */}
+          {anonymous ? null : (
+            <>
+              <TextLink label="로그아웃" onPress={confirmSignOut} />
+              <TextLink
+                label={deleteAccount.isPending ? '삭제하는 중…' : '계정 삭제'}
+                tone={color.status.negative}
+                disabled={deleteAccount.isPending}
+                onPress={confirmDelete}
+              />
+            </>
+          )}
+        </View>
       </ScrollView>
     </View>
   );
 }
 
-/** 조금이라도 썼으면 0%로 보이지 않게, 넘쳤어도 100%를 넘기지 않게 */
-
-function Row({ label, value }: { label: string; value: string }) {
+/** 아직 못 받은 수는 0이 아니라 '–'다 — 0은 기록이 사라진 것처럼 읽힌다 */
+function Stat({ label, value }: { label: string; value?: number }) {
   return (
-    <View style={styles.row}>
-      <AppText style={styles.rowLabel}>{label}</AppText>
-      <AppText style={styles.rowValue}>{value}</AppText>
+    <View style={styles.stat} accessible>
+      <AppText style={styles.statValue}>{value ?? '–'}</AppText>
+      <AppText style={styles.statLabel}>{label}</AppText>
     </View>
+  );
+}
+
+function TextLink({
+  label,
+  tone = color.text.secondary,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  tone?: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Tap
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      style={styles.link}
+    >
+      <AppText style={[styles.linkLabel, { color: tone }]}>{label}</AppText>
+    </Tap>
   );
 }
 
@@ -223,28 +260,65 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: gutter, paddingBottom: 14 },
   title: { ...type.title3, color: color.text.primary },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: gutter, paddingBottom: 24, gap: 12 },
+  content: { paddingHorizontal: gutter, gap: 16 },
 
-  quotaPanel: { padding: 18, gap: 10 },
+  login: {
+    ...cardSurface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+  },
+  loginText: { flex: 1, minWidth: 0, gap: 2 },
+  loginTitle: { ...type.body2, fontWeight: '700', color: color.text.primary },
+  loginBody: { ...type.label2, color: color.text.secondary },
+
+  quota: { padding: 18, gap: 12 },
   quotaHead: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
     justifyContent: 'space-between',
+    columnGap: 12,
   },
-  quotaLabel: { ...type.label2, fontWeight: '700', color: color.text.primary },
-  quotaValue: { ...type.label2, color: color.text.meta },
-  quotaHint: { ...type.caption2, color: color.text.secondary, flex: 1 },
+  quotaLabel: { ...type.label1, fontWeight: '600', color: color.text.primary },
+  quotaValue: { ...type.label1, fontWeight: '700', color: color.text.primary },
+  quotaHint: { ...type.label2, color: color.text.secondary },
 
-  statsPanel: { padding: 18, gap: 14 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
+  stats: { flexDirection: 'row', paddingVertical: 6 },
+  stat: { flex: 1, alignItems: 'center', gap: 3 },
+  statValue: { ...type.title3, fontWeight: '700', color: color.text.primary },
+  statLabel: {
+    ...type.caption1,
+    textAlign: 'center',
+    color: color.text.secondary,
   },
-  rowLabel: { ...type.label1, color: color.text.secondary },
+
+  list: { paddingHorizontal: 18, paddingVertical: 6 },
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  rowTitle: {
+    ...type.body2,
+    flex: 1,
+    fontWeight: '600',
+    color: color.text.primary,
+  },
   rowValue: { ...type.label1, fontWeight: '700', color: color.text.primary },
+  rule: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: color.border.default,
+  },
 
-  exit: { marginTop: 12 },
-  delete: { alignSelf: 'center', paddingVertical: 14, paddingHorizontal: 20 },
-  deleteLabel: { ...type.label2, color: color.status.negative },
+  exits: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 8,
+  },
+  link: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  linkLabel: { ...type.label2 },
 });

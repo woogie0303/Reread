@@ -1,16 +1,21 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
 import { useGetBooks } from '@/entities/book/api/book.api';
-import { CoverThumb } from '@/entities/book/ui/cover-thumb';
-import { color, gutter, type } from '@/shared/config';
-import { savedLabel } from '@/shared/lib/date';
+import type { Book } from '@/entities/book/model/types';
+import { BookCover } from '@/entities/book/ui/book-cover';
+import { color, gutter, ledge } from '@/shared/config';
 import {
-  AppText,
   EmptyState,
   LoadFailed,
-  Quote,
+  LoneSprout,
   ScreenHeader,
   SectionSwitch,
   Tap,
@@ -19,10 +24,9 @@ import {
 
 type Shelf = 'finished' | 'stopped';
 
-const SHELVES: SectionOption<Shelf>[] = [
-  { value: 'finished', icon: 'check', title: '다 읽은 책' },
-  { value: 'stopped', icon: 'clock', title: '그만 읽은 책' },
-];
+const PER_SHELF = 3;
+const GAP = 22;
+const SHELF_INSET = 18;
 
 /**
  * 읽는 중이 아닌 책들 — 마이 탭의 '다 읽은 책'을 누르면 온다. 홈에는 읽는 중인 책만
@@ -32,10 +36,16 @@ export default function BookshelfScreen() {
   const router = useRouter();
   const [shelf, setShelf] = useState<Shelf>('finished');
   const { data, isPending, error, refetch } = useGetBooks();
-  /** ISO 시각은 글자 순서가 곧 시간 순서다 */
   const books = (data ?? [])
     .filter((book) => book.status === shelf)
+    /** ISO 시각은 글자 순서가 곧 시간 순서다 */
     .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
+  const countOf = (status: Shelf) =>
+    data?.filter((book) => book.status === status).length;
+  const shelves: SectionOption<Shelf>[] = [
+    { value: 'finished', title: '다 읽은 책', count: countOf('finished') },
+    { value: 'stopped', title: '그만 읽은 책', count: countOf('stopped') },
+  ];
 
   return (
     <View style={styles.screen}>
@@ -49,42 +59,21 @@ export default function BookshelfScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        <SectionSwitch options={SHELVES} value={shelf} onChange={setShelf} />
+        <SectionSwitch options={shelves} value={shelf} onChange={setShelf} />
 
         {isPending ? (
           <ActivityIndicator color={color.text.assistive} />
         ) : !data ? (
           <LoadFailed error={error} onRetry={refetch} />
         ) : books.length ? (
-          books.map((book) => (
-            <Tap
-              key={book.id}
-              style={styles.row}
-              onPress={() =>
-                router.push({ pathname: '/book/[id]', params: { id: book.id } })
-              }
-              accessibilityRole="button"
-              accessibilityLabel={`${book.title}, ${book.author}`}
-            >
-              <CoverThumb book={book} />
-              <View style={styles.text}>
-                <Quote numberOfLines={2} style={styles.title}>
-                  {book.title}
-                </Quote>
-                <AppText numberOfLines={1} style={styles.author}>
-                  {book.author}
-                </AppText>
-              </View>
-              {book.endedAt ? (
-                <AppText style={styles.when}>
-                  {savedLabel(book.endedAt)}
-                </AppText>
-              ) : null}
-            </Tap>
-          ))
+          <Shelves
+            books={books}
+            onOpen={(id) =>
+              router.push({ pathname: '/book/[id]', params: { id } })
+            }
+          />
         ) : (
           <EmptyState
-            mark="empty"
             title={
               shelf === 'finished'
                 ? '아직 다 읽은 책이 없어요'
@@ -97,31 +86,76 @@ export default function BookshelfScreen() {
   );
 }
 
+function Shelves({
+  books,
+  onOpen,
+}: {
+  books: Book[];
+  onOpen: (id: string) => void;
+}) {
+  const { width: screen } = useWindowDimensions();
+  const width = Math.floor(
+    (screen - (gutter + SHELF_INSET) * 2 - GAP * (PER_SHELF - 1)) / PER_SHELF,
+  );
+  const rows: Book[][] = [];
+  for (let i = 0; i < books.length; i += PER_SHELF)
+    rows.push(books.slice(i, i + PER_SHELF));
+
+  return (
+    <View style={styles.shelves}>
+      {rows.map((row, r) => (
+        <View key={row[0].id}>
+          <View style={styles.row}>
+            {row.map((book) => (
+              <Tap
+                key={book.id}
+                onPress={() => onOpen(book.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`${book.title}, ${book.author}`}
+              >
+                <BookCover
+                  book={book}
+                  width={width}
+                  height={width * 1.5}
+                  radius={6}
+                />
+              </Tap>
+            ))}
+            {/* 마지막 선반의 빈자리에는 새싹이 앉는다 */}
+            {r === rows.length - 1 && row.length < PER_SHELF ? (
+              <View style={{ width, alignItems: 'center' }}>
+                <LoneSprout mood="awake" size={Math.min(78, width)} />
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.board} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
   scroll: { flex: 1 },
   content: {
     paddingHorizontal: gutter,
-    paddingTop: 8,
-    paddingBottom: 40,
-    gap: 10,
+    paddingTop: 4,
+    paddingBottom: 60,
+    gap: 28,
   },
+  shelves: { gap: 36 },
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border.subtle,
+    alignItems: 'flex-end',
+    gap: GAP,
+    paddingHorizontal: SHELF_INSET,
   },
-  text: { flex: 1, minWidth: 0, gap: 3 },
-  title: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '600',
-    color: color.text.primary,
+  board: {
+    height: 18,
+    marginHorizontal: -6,
+    borderRadius: 7,
+    backgroundColor: color.wood.fill,
+    ...ledge(color.wood.edge, 6),
   },
-  author: { ...type.caption1, color: color.text.secondary },
-  when: { ...type.caption2, color: color.text.meta },
 });

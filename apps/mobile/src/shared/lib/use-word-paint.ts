@@ -3,7 +3,7 @@
  * Compiler 규칙은 그걸 구분하지 못해 콜백 안의 ref를 '렌더 중 접근'으로 본다.
  */
 /* eslint-disable react-hooks/refs */
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Gesture } from 'react-native-gesture-handler';
 
 import { rangesOf, toggleRange, type Range } from '@/shared/ocr/selection';
@@ -55,6 +55,18 @@ export function useWordPaint({
     erased: boolean;
   } | null>(null);
 
+  /**
+   * 지금까지 고른 것. 누르자마자 끌면 다시 그려지기 전이라 `ranges`는 아직 누르기 전의
+   * 것이다 — 그것을 바탕으로 칠하면 방금 누른 단어가 사라진다.
+   */
+  const latest = useRef(ranges);
+  useLayoutEffect(() => {
+    latest.current = ranges;
+  }, [ranges]);
+  const commit = (next: Range[]) => {
+    if (onChange(next)) latest.current = next;
+  };
+
   const paintTo = (point: Point) => {
     const d = drag.current;
     if (!d || d.erased) return;
@@ -64,7 +76,7 @@ export function useWordPaint({
       d.anchor = anchor;
       if (d.base.some((r) => anchor >= r.from && anchor <= r.to)) {
         d.erased = true;
-        onChange(toggleRange(d.base, anchor));
+        commit(toggleRange(d.base, anchor));
         return;
       }
     }
@@ -74,7 +86,7 @@ export function useWordPaint({
     const bound = clamp?.(d.anchor);
     const lo = Math.max(Math.min(d.anchor, end), bound?.from ?? 0);
     const hi = Math.min(Math.max(d.anchor, end), bound?.to ?? Infinity);
-    onChange(rangesOf([...d.base, { from: lo, to: hi }]));
+    commit(rangesOf([...d.base, { from: lo, to: hi }]));
   };
 
   const pan = Gesture.Pan().runOnJS(true);
@@ -85,7 +97,7 @@ export function useWordPaint({
       drag.current = {
         start: { x: e.x, y: e.y },
         anchor: null,
-        base: ranges.map((r) => ({ ...r })),
+        base: latest.current.map((r) => ({ ...r })),
         erased: false,
       };
     })
@@ -102,7 +114,7 @@ export function useWordPaint({
       if (!success) return;
       const index = hit({ x: e.x, y: e.y });
       if (index === null) return;
-      onChange(toggleRange(ranges, index));
+      commit(toggleRange(latest.current, index));
     });
 
   return Gesture.Race(pan, tap);

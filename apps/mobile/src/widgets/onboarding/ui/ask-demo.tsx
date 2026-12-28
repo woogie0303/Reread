@@ -12,12 +12,12 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { color, ink, type } from '@/shared/config';
-import { AltPanel, AppText, Card, Quote } from '@/shared/ui';
+import { color, ink, ledge, type } from '@/shared/config';
+import { AppText, Card, Quote } from '@/shared/ui';
 
 /**
  * 안내 둘째 쪽의 그림 — 문장 아래 뜻은 닫혀 있고, 손가락이 '뜻 보기'를 **눌러야** 열린다.
- * 번역에서 담은 표현에 해당하는 말에는 영어 쪽 밑줄과 같은 색의 밑줄이 선다.
+ * 번역에서 담은 표현에 해당하는 말에도 영어 쪽과 같은 꿀색을 칠한다.
  *
  * 열리기 전에도 번역이 설 자리를 비워 둔다(투명하게) — 열릴 때 그림 높이가 뛰면 안내 쪽이
  * 출렁인다. 손짓 그림이라 첫째 쪽(`pick-demo.tsx`)과 같은 모양으로 한 바퀴씩 돈다.
@@ -82,37 +82,43 @@ export function AskPreview({ active = true }: { active?: boolean }) {
   return (
     <View style={styles.stack}>
       <Card style={styles.card}>
-        <Quote style={styles.sentence}>
+        <Quote maxFontSizeMultiplier={1.2} style={styles.sentence}>
           {'I was puzzling to '}
-          <Quote style={styles.marked}>make out</Quote>
+          <Quote maxFontSizeMultiplier={1.2} style={styles.marked}>
+            make out
+          </Quote>
           {' the subject of a picture on the wall.'}
         </Quote>
       </Card>
-      <AltPanel style={styles.meaning}>
+      <View>
         {/* 두 글자(뜻 보기·뜻 닫기)가 같은 자리에 겹쳐 서서, 열리는 순간 서로 바뀐다 */}
         <View style={styles.reveal} onLayout={onButtonLayout}>
           <Animated.View style={closed}>
-            <AppText style={styles.revealLabel}>뜻 보기</AppText>
+            <AppText maxFontSizeMultiplier={1.2} style={styles.revealLabel}>
+              뜻 보기
+            </AppText>
           </Animated.View>
           <Animated.View
             style={[StyleSheet.absoluteFill, styles.center, opened]}
           >
-            <AppText style={styles.revealLabel}>뜻 닫기</AppText>
+            <AppText maxFontSizeMultiplier={1.2} style={styles.revealLabel}>
+              뜻 닫기
+            </AppText>
           </Animated.View>
         </View>
         <Animated.View style={[styles.body, opened]}>
-          <AppText style={styles.meaningText}>
-            {'나는 벽에 걸린 그림이 무엇을 그린 것인지 '}
-            <AppText style={styles.markedKo}>알아내려</AppText>
-            {' 끙끙대고 있었다.'}
-          </AppText>
-          <AppText style={styles.term}>
-            <Quote style={styles.termQuote}>make out</Quote>
-            {'  알아보다, 분간하다'}
-          </AppText>
+          <Card style={styles.card}>
+            <AppText maxFontSizeMultiplier={1.2} style={styles.meaningText}>
+              {'나는 벽에 걸린 그림이 무엇을 그린 것인지 '}
+              <AppText maxFontSizeMultiplier={1.2} style={styles.marked}>
+                알아내려
+              </AppText>
+              {' 끙끙대고 있었다.'}
+            </AppText>
+          </Card>
         </Animated.View>
         {button && !reduce ? <Finger t={t} button={button} /> : null}
-      </AltPanel>
+      </View>
     </View>
   );
 }
@@ -166,37 +172,25 @@ const styles = StyleSheet.create({
 
   card: { padding: 18 },
   sentence: { fontSize: 17, lineHeight: 27 },
-  /** 담은 표현의 밑줄(`sentence-detail`의 marked와 같다) */
-  marked: {
-    color: color.primary,
-    textDecorationLine: 'underline',
-    textDecorationColor: color.primaryLine,
-  },
-  /** 번역 속 담은 표현 — 영어 쪽과 같은 색·밑줄 */
-  markedKo: {
-    color: color.primary,
-    textDecorationLine: 'underline',
-    textDecorationColor: color.primaryLine,
-  },
+  marked: { backgroundColor: color.again.mark },
 
-  meaning: { padding: 16, gap: 10 },
+  /** 문장 화면의 '뜻 보기'와 같은 모양 */
   reveal: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: color.fill.default,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 18,
+    backgroundColor: color.surface.card,
+    ...ledge(color.surface.edge),
   },
   center: { alignItems: 'center', justifyContent: 'center' },
   revealLabel: {
     ...type.label2,
-    fontWeight: '600',
-    color: color.text.secondary,
+    fontWeight: '700',
+    color: color.primaryText,
   },
-  body: { gap: 10 },
+  body: { marginTop: 14 },
   meaningText: { ...type.body2, lineHeight: 23, color: color.text.body },
-  term: { ...type.label1, color: color.text.secondary },
-  termQuote: { fontSize: 15, color: color.text.primary },
 
   finger: {
     position: 'absolute',

@@ -12,3 +12,14 @@ export function usagePercent(ratio: number | undefined): number {
   if (!ratio || ratio <= 0) return 0;
   return Math.min(100, Math.max(1, Math.round(ratio * 100)));
 }
+
+/**
+ * 질문이 다시 생기는 때 — '1월 1일', 그날이면 '오늘 9시'. 서버의 달은 UTC로 바뀌어서
+ * 서울에서는 1일 아침 9시다. 기기의 달로 세면 그 아침에 한 달 뒤라고 말하게 된다.
+ */
+export function refillLabel(resetsOn: string, now = new Date()): string {
+  const at = new Date(resetsOn);
+  return at.toDateString() === now.toDateString()
+    ? `오늘 ${at.getHours()}시`
+    : `${at.getMonth() + 1}월 ${at.getDate()}일`;
+}

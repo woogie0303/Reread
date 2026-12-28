@@ -7,10 +7,10 @@ import { useGetBookSentenceFeed } from '@/entities/sentence/api/feed.api';
 import { useGetLikedSentences } from '@/entities/sentence/api/sentence.api';
 import { SentenceCard } from '@/entities/sentence/ui/sentence-card';
 import { color } from '@/shared/config';
+import { savedLabel } from '@/shared/lib/date';
 import { EmptyState, LoadFailed } from '@/shared/ui';
 import { BookHero } from '@/widgets/book-hero/ui/book-hero';
 import { BookPrimer } from '@/widgets/book-primer/ui/book-primer';
-import { SentenceShelf } from '@/widgets/sentence-shelf/ui/sentence-shelf';
 import { BookTabs, type BookTab } from './book-tabs';
 
 /**
@@ -38,7 +38,7 @@ export function BookDetail({
   /** 처음 펼 갈래 — 안 주면 담은 표현 */
   initialTab?: BookTab;
   progress?: ReadingProgress;
-  /** liked — '마음에 들었던 문장' 갈래에서 눌렀는지. 문장 화면이 그걸 보고 모양을 고른다. */
+  /** liked — '마음에 든 문장' 갈래에서 눌렀는지. 문장 화면이 그걸 보고 모양을 고른다. */
   onOpenSentence?: (id: string, liked: boolean) => void;
   onPressProgress?: () => void;
 }) {
@@ -50,6 +50,12 @@ export function BookDetail({
     id: sentence._id,
     text: sentence.text,
     page: sentence.page,
+    savedLabel: savedLabel(sentence.createdAt),
+    savedAt: sentence.createdAt,
+    marks: [],
+    asked: false,
+    claimed: false,
+    pending: false,
   }));
 
   return (
@@ -74,11 +80,7 @@ export function BookDetail({
       ) : null}
 
       <View style={styles.tabs}>
-        <BookTabs
-          value={tab}
-          onChange={setTab}
-          counts={{ items: claimed.length, liked: liked.length }}
-        />
+        <BookTabs value={tab} onChange={setTab} />
 
         {tab === 'items' ? (
           claims.isPending ? (
@@ -98,30 +100,25 @@ export function BookDetail({
               ))}
             </View>
           ) : (
-            <EmptyState
-              mark="empty"
-              compact
-              title="아직 이 책에서 담은 표현이 없어요"
-              body="막힌 문장을 물어보고 고른 표현이 여기 모여요."
-            />
+            <EmptyState compact title="아직 이 책에서 담은 표현이 없어요" />
           )
         ) : likes.isPending ? (
           <ActivityIndicator color={color.text.assistive} />
         ) : !likes.data ? (
           <LoadFailed compact error={likes.error} onRetry={likes.refetch} />
         ) : liked.length ? (
-          <SentenceShelf
-            sentences={liked}
-            title={null}
-            onPressSentence={(id) => onOpenSentence?.(id, true)}
-          />
+          <View style={styles.list}>
+            {liked.map((row) => (
+              <SentenceCard
+                key={row.id}
+                data={row}
+                inBook
+                onOpen={(id) => onOpenSentence?.(id, true)}
+              />
+            ))}
+          </View>
         ) : (
-          <EmptyState
-            mark="empty"
-            compact
-            title="아직 마음에 든 문장이 없어요"
-            body="뜻을 몰라서가 아니라 그냥 좋아서 담아둔 문장이 여기 모여요."
-          />
+          <EmptyState compact title="아직 마음에 든 문장이 없어요" />
         )}
       </View>
     </View>
@@ -132,5 +129,5 @@ const styles = StyleSheet.create({
   wrap: { gap: 24 },
   tabs: { gap: 16 },
   /** 서랍 목록과 같은 간격 */
-  list: { gap: 10 },
+  list: { gap: 14 },
 });

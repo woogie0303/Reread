@@ -1,5 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { launchImageLibraryAsync } from 'expo-image-picker';
+import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -11,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useGetAskQuota, usePostAsk } from '@/entities/ask/api/ask.api';
+import { usePostAsk } from '@/entities/ask/api/ask.api';
 import { explainAskError } from '@/entities/ask/lib/explain-error';
 import { useGetBook, useCurrentBook } from '@/entities/book/api/book.api';
 import { usePatchProgress } from '@/entities/reading/api/reading.api';
@@ -42,7 +43,6 @@ import {
   AlbumIcon,
   AppText,
   AskingOverlay,
-  HeaderAction,
   ScreenHeader,
   showToast,
   Tap,
@@ -50,18 +50,18 @@ import {
 import { AskSheet } from '@/widgets/capture/ui/ask-sheet';
 import type { SheetSentence } from '@/widgets/capture/ui/ask-sentence';
 import { PhotoPicker, type Shot } from '@/widgets/capture/ui/photo-picker';
-import { PickBadge } from '@/widgets/capture/ui/pick-badge';
+import { PickBar } from '@/widgets/capture/ui/pick-bar';
 
 type Params = { bookId?: string };
 
 /**
  * 촬영 — 읽던 쪽을 찍고, **그 쪽 위에서 모르는 단어를** 골라 묻는다.
  *
- * 단어를 누르거나 끌어서 고르면 아래에 배지가 떠서 고른 것이 쌓인다. 배지를 누르면
- * 고른 단어가 든 문장들이 시트로 올라오고, 거기서 한 번에 물을지 그냥 담을지 고른다.
+ * 단어를 누르거나 끌어서 고르면 아래에 버튼이 선다. 누르면 고른 단어가 든 문장들이
+ * 시트로 올라오고, 거기서 한 번에 물을지 그냥 담을지 고른다.
  * 고르는 순간 그 문장들이 사는 곳으로 간다 — 답이 온 문장이 하나면 그 문장 화면,
  * 여럿이면 그 책의 '담은 표현', 답을 못 받았으면 기다리는 문장, 그냥 담았으면 그
- * 책의 '마음에 들었던 문장'.
+ * 책의 '마음에 든 문장'.
  *
  * 글자를 읽는 일은 기기가 하고(Apple Vision), 문장 경계는 `shared/ocr/selection`이
  * 마침표로 찾는다. 틀리면 시트에서 독자가 문장을 고친다.
@@ -97,11 +97,9 @@ export default function ScanScreen() {
 
   const createAsk = usePostAsk();
   const keepSentence = usePostSentence();
-  const { data: quota } = useGetAskQuota();
   const { data: current } = useCurrentBook();
   const { data: chosen } = useGetBook(params.bookId);
   const book = chosen ?? current?.book;
-  const left = quota?.remaining ?? 0;
   const moveProgress = usePatchProgress(book?.id ?? '', {
     onError: () => showToast('읽은 쪽을 저장하지 못했어요'),
   });
@@ -386,11 +384,13 @@ export default function ScanScreen() {
   /* ── 찍기 전 ─────────────────────────────────────────────── */
   if (!shot) {
     return (
-      <View style={styles.screen}>
+      <View style={[styles.screen, styles.dim]}>
+        <StatusBar style="light" />
         <ScreenHeader
           leading="close"
           onLeadingPress={() => router.back()}
-          title="페이지 촬영"
+          title="읽던 쪽 찍기"
+          onDark
         />
 
         <View style={styles.viewfinder}>
@@ -431,7 +431,7 @@ export default function ScanScreen() {
               accessibilityRole="button"
               accessibilityLabel="앨범에서 고르기"
             >
-              <AlbumIcon size={34} />
+              <AlbumIcon size={34} color={color.text.onInk} />
             </Tap>
           </View>
         </View>
@@ -442,17 +442,13 @@ export default function ScanScreen() {
   /* ── 찍은 뒤: 쪽 위에서 모르는 단어 고르기 ─────────────────── */
   return (
     /* 자판이 올라오면 시트가 스스로 화면 위까지 자란다(`AskSheet`) */
-    <View style={styles.screen}>
+    <View style={[styles.screen, styles.dim]}>
+      <StatusBar style={createAsk.isPending ? 'dark' : 'light'} />
       <ScreenHeader
         leading="back"
         onLeadingPress={retake}
-        trailing={
-          <HeaderAction
-            label="다시 찍기"
-            tone={color.text.meta}
-            onPress={retake}
-          />
-        }
+        title={picks.groups.length ? undefined : '모르는 단어를 누르세요'}
+        onDark
       />
 
       <View style={styles.stage}>
@@ -467,18 +463,16 @@ export default function ScanScreen() {
         />
       </View>
 
-      {/* 고른 것이 생기면 배지가 뜨고, 고르기 전에는 무엇을 하는 화면인지 한 줄이 말한다 */}
-      <View style={styles.below}>
+      <View style={[styles.below, { paddingBottom: insets.bottom + 8 }]}>
         {!picks.groups.length ? (
           <AppText style={styles.guide}>
-            모르는 단어를 누르세요 · 끌면 여러 단어를 한 번에
+            끌면 여러 단어를 한 번에 골라요
           </AppText>
-        ) : null}
-        {picks.groups.length && !sheetOpen ? (
-          <PickBadge
+        ) : !sheetOpen ? (
+          <PickBar
             picks={pickCount}
-            sentences={picks.groups.length}
             limit={picks.limit}
+            onUndo={picks.undo}
             onPress={() => setSheetOpen(true)}
           />
         ) : null}
@@ -493,7 +487,6 @@ export default function ScanScreen() {
           page={pageText}
           onChangePage={setPageEdit}
           maxPage={book?.pages || undefined}
-          quotaLeft={left}
           asking={createAsk.isPending}
           keeping={keepSentence.isPending}
           onAsk={ask}
@@ -527,7 +520,7 @@ function Notice({
       <ScreenHeader
         leading="close"
         onLeadingPress={onBack}
-        title="페이지 촬영"
+        title="읽던 쪽 찍기"
       />
       <View style={styles.notice}>
         <AppText style={styles.noticeTitle}>{title}</AppText>
@@ -542,6 +535,7 @@ function Notice({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
+  dim: { backgroundColor: color.surface.dim },
   /** 찍은 쪽이 화면을 채운다. 시트는 이 위로 올라온다. */
   stage: {
     flex: 1,
@@ -550,18 +544,17 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: 'hidden',
   },
-  /**
-   * 사진 아래 빈 자리 — 안내 글이나 배지가 **가운데**에 선다. 바닥(홈 인디케이터)에
-   * 붙이면 엄지가 닿기 전에 눈이 먼저 사진 쪽으로 가 버린다. 배지가 드나들어도 사진이
-   * 흔들리지 않게 높이를 고정한다.
-   */
+  /** 버튼이 드나들어도 사진이 흔들리지 않게 높이를 지킨다 */
   below: {
-    height: 92,
+    minHeight: 100,
     paddingHorizontal: gutter,
-    alignItems: 'center',
     justifyContent: 'center',
   },
-  guide: { ...type.label2, color: color.text.meta, textAlign: 'center' },
+  guide: {
+    ...type.label1,
+    color: color.text.onInkBody,
+    textAlign: 'center',
+  },
 
   /** 뷰파인더는 잉크 위에 둔다 — 종이를 비추는 동안은 화면이 물러나야 한다 */
   viewfinder: {
@@ -605,13 +598,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
-    borderColor: color.text.primary,
+    borderColor: color.text.onInk,
   },
   shutterCore: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: color.text.primary,
+    backgroundColor: color.text.onInk,
   },
 
   notice: { flex: 1, paddingHorizontal: gutter, paddingTop: 40, gap: 10 },

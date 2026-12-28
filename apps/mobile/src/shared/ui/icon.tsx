@@ -85,7 +85,7 @@ const FILLED = {
   },
   /**
    * TODO: 디자인 문서에 하트가 없어 여기서 그렸다. `icons/*.svg`에 들어오면 교체한다.
-   * 책 화면에서 '마음에 들었던 문장' 탭이 쓴다.
+   * 책 화면에서 '마음에 든 문장' 탭이 쓴다.
    */
   heart: {
     box: '0 0 24 24',
@@ -113,25 +113,6 @@ export function Icon({
       ) : (
         body
       )}
-    </Svg>
-  );
-}
-
-/**
- * 펼친 책 — 쪽수를 적는 자리에 선다.
- * TODO: 디자인 문서에 없어 여기서 그렸다(카메라와 같은 1.8 선). `icons/*.svg`에
- * 들어오면 교체한다. 책갈피는 '저장'으로 읽혀서 쓰지 않았다.
- */
-export function PageIcon({ size = 20, color = INK }: IconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 6.8C10.2 5.4 7.5 4.9 3.8 5.1v12.8c3.7-.2 6.4.3 8.2 1.7 1.8-1.4 4.5-1.9 8.2-1.7V5.1c-3.7-.2-6.4.3-8.2 1.7zM12 6.8v12.8"
-        stroke={color}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
     </Svg>
   );
 }
@@ -274,6 +255,32 @@ export function AlbumIcon({ size = 20, color = INK }: IconProps) {
         d="M4 17.2l4.6-4.4c.5-.5 1.3-.5 1.8 0l1.8 1.7 3.2-3.1c.5-.5 1.3-.5 1.8 0L20 14.1"
         stroke={color}
         strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/** 찬 책갈피 — 다시 만난 것과 읽은 데까지. 선으로 된 `bookmark`는 서랍 탭의 것이다 */
+export function BookmarkIcon({ size = 20, color = INK }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M6.5 2.5h11A1.5 1.5 0 0119 4v17.2a.6.6 0 01-.95.5L12 17.4l-6.05 4.3a.6.6 0 01-.95-.5V4a1.5 1.5 0 011.5-1.5z"
+        fill={color}
+      />
+    </Svg>
+  );
+}
+
+export function UndoIcon({ size = 20, color = INK }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M8.5 5L4 9.5 8.5 14M4.5 9.5H14a5.25 5.25 0 010 10.5h-3.5"
+        stroke={color}
+        strokeWidth={1.9}
         strokeLinecap="round"
         strokeLinejoin="round"
       />

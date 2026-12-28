@@ -9,6 +9,8 @@ import { Alert } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { color } from '@/shared/config';
+import { markAskSeen } from '@/entities/lexical-item/api/item.api';
+import { startFeatures } from '@/shared/features/features';
 import { configureNotifications } from '@/shared/notifications/reminder';
 import { QueryProvider } from '@/shared/query/provider';
 import { initMonitoring, wrapRoot } from '@/shared/monitoring/sentry';
@@ -20,6 +22,7 @@ import { hasSeenOnboarding } from '@/widgets/onboarding/model/seen';
 initMonitoring();
 SplashScreen.preventAutoHideAsync();
 configureNotifications();
+startFeatures();
 
 /**
  * Reread는 흰 종이 위에서만 산다 — 화면은 라이트 하나뿐이다.
@@ -89,6 +92,7 @@ function Gate() {
     if (handled.current === key || typeof itemId !== 'string') return;
 
     handled.current = key;
+    markAskSeen(itemId);
     router.push({ pathname: '/item/[id]', params: { id: itemId } });
   }, [response, status, router]);
 

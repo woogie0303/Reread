@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 
-import { accent, color, ink } from '@/shared/config';
+import { accent, color, honey } from '@/shared/config';
 import { useWordPaint } from '@/shared/lib/use-word-paint';
 import { bandsOf, type Band } from '@/shared/ocr/bands';
 import {
@@ -204,7 +204,7 @@ function inside(
 }
 
 const styles = StyleSheet.create({
-  stage: { flex: 1, backgroundColor: ink(1), overflow: 'hidden' },
+  stage: { flex: 1, backgroundColor: color.surface.dim, overflow: 'hidden' },
 
   /**
    * 단어 한 칸. 안 고른 것은 눌리는 자리라는 것만 옅게 알린다 — 다만 종이색
@@ -213,20 +213,25 @@ const styles = StyleSheet.create({
    */
   word: {
     borderRadius: 3,
-    backgroundColor: accent(0.16),
+    backgroundColor: accent(0.14),
   },
-  /** 고른 표현이 든 문장 — 무엇을 묻게 되는지. 줄마다 하나의 띠 */
+  /**
+   * 고른 표현이 든 문장 — 무엇을 묻게 되는지. 줄마다 하나의 띠. 두 띠는 형광펜처럼
+   * 곱해서 칠한다. 그냥 얹으면 사진 속 검은 글자까지 꿀색으로 흐려진다.
+   */
   sentence: {
     position: 'absolute',
     borderRadius: 5,
-    backgroundColor: accent(0.24),
+    backgroundColor: honey(0.3),
+    mixBlendMode: 'multiply',
   },
   /** 고른 표현 — 지금 모르는 것. 줄마다 하나의 띠 */
   pick: {
     position: 'absolute',
     borderRadius: 5,
-    backgroundColor: accent(0.5),
+    backgroundColor: honey(0.6),
+    mixBlendMode: 'multiply',
     borderWidth: 1.5,
-    borderColor: color.primary,
+    borderColor: color.again.edge,
   },
 });

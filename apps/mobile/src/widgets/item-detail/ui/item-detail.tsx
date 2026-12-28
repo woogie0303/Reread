@@ -5,17 +5,18 @@ import { CoverThumb } from '@/entities/book/ui/cover-thumb';
 import { UsageList } from '@/entities/lexical-item/ui/usage-list';
 import { markSegments } from '@/entities/sentence/lib/segments';
 import type { ApiItemDetail } from '@/shared/api/types';
-import { color, type } from '@/shared/config';
-import { daysBetween, gapLabel, savedLabel } from '@/shared/lib/date';
+import { cardSurface, color, type } from '@/shared/config';
+import { MarkedText } from '@/entities/sentence/ui/marked-text';
+import { daysBetween, gapLabel, monthLabel } from '@/shared/lib/date';
 import {
   AltPanel,
   AppText,
-  Card,
   Checkbox,
   Icon,
+  LoneSprout,
   Quote,
   Tap,
-  emphasis,
+  ThreadRail,
 } from '@/shared/ui';
 
 /**
@@ -52,11 +53,10 @@ export function ItemDetail({
       ? [{ ...met, sentence: met.sentence, book: met.book }]
       : [],
   );
-  const books = uniqueBooks(encounters.map((met) => met.book));
   /**
-   * 문장마다 이 표현이 나타난 꼴 — 서랍·홈과 같은 밑줄을 긋는다. 같은 표현도 문장마다
-   * 꼴이 달라서(made out / make out) 문장 id로 찾는다. 한동안 이 화면만 밑줄이 없어서,
-   * 긴 문장에서는 표현이 어디 있는지 다시 찾아 읽어야 했다.
+   * 문장마다 이 표현이 나타난 꼴 — 서랍·홈과 같은 색을 칠한다. 같은 표현도 문장마다
+   * 꼴이 달라서(made out / make out) 문장 id로 찾는다. 표시가 없으면 긴
+   * 문장에서는 표현이 어디 있는지 다시 찾아 읽어야 했다.
    */
   const surfaceOf = new Map(
     item.encounters.flatMap((met) =>
@@ -75,118 +75,118 @@ export function ItemDetail({
 
   return (
     <View style={styles.wrap}>
-      <Card style={styles.hero}>
-        <Quote style={styles.term}>{item.term}</Quote>
+      <View style={styles.hero}>
+        <Quote accessibilityRole="header" style={styles.term}>
+          {item.term}
+        </Quote>
         <AppText style={styles.meaning}>{item.meaning}</AppText>
-        {gap ? (
-          <View style={styles.gapRow}>
-            <Icon name="clock" size={14} color={color.primary} />
-            {/* 한글은 단어 단위로 줄을 바꾼다 — 기본값은 '만났어/요'처럼 단어 가운데서 끊는다 */}
-            <AppText style={styles.gapText} lineBreakStrategyIOS="hangul-word">
-              {books.length > 1 ? `${books.length}권에서 ` : ''}
-              {encounters.length}번 만났어요 — 처음 담은 뒤{' '}
-              <AppText style={emphasis(color.primary)}>{gap}</AppText> 다시
-              만났어요
-            </AppText>
-          </View>
-        ) : null}
-      </Card>
+      </View>
+
+      {gap ? (
+        <View style={styles.reunion}>
+          <LoneSprout mood="happy" size={46} />
+          <AppText style={styles.reunionText}>{gap} 다시 만났어요</AppText>
+        </View>
+      ) : null}
 
       {/* 같은 뜻의 다른 문장 — 카드 밖, 만난 문장 위. 책 문장과 갈리게 세리프를 쓰지 않는다 */}
       <UsageList usages={item.usages ?? []} />
 
       <View style={styles.section}>
-        <View style={styles.sectionHead}>
-          <AppText style={styles.sectionTitle}>만난 문장</AppText>
-          {selection ? (
-            <Tap
-              hitSlop={10}
-              onPress={selection.onToggleAll}
-              accessibilityRole="button"
-            >
-              <AppText style={styles.all}>
-                {selection.selected.size === encounters.length
-                  ? '선택 해제'
-                  : '전체 선택'}
-              </AppText>
-            </Tap>
-          ) : null}
-        </View>
-        {encounters.map((encounter) => {
+        {selection ? (
+          <Tap
+            hitSlop={12}
+            onPress={selection.onToggleAll}
+            accessibilityRole="button"
+            style={styles.all}
+          >
+            <AppText style={styles.allLabel}>
+              {selection.selected.size === encounters.length
+                ? '선택 해제'
+                : '전체 선택'}
+            </AppText>
+          </Tap>
+        ) : null}
+        {encounters.map((encounter, i) => {
           const checked = selection?.selected.has(encounter.sentenceId);
           return (
-            <Tap
-              key={encounter.sentenceId}
-              style={[styles.card, checked ? styles.cardChecked : null]}
-              onPress={() =>
-                selection
-                  ? selection.onToggle(encounter.sentenceId)
-                  : onOpenSentence?.(encounter.sentenceId)
-              }
-              accessibilityRole={selection ? 'checkbox' : 'button'}
-              accessibilityState={
-                selection ? { checked: Boolean(checked) } : undefined
-              }
-              accessibilityLabel={encounter.sentence.text}
-              accessibilityHint={
-                selection
-                  ? '눌러서 지울 문장으로 고르기'
-                  : '눌러서 이 문장 보기'
-              }
-            >
-              {selection ? (
-                <View style={styles.check}>
-                  <Checkbox checked={Boolean(checked)} />
-                </View>
-              ) : null}
-              <CoverThumb book={toBook(encounter.book)} style={styles.thumb} />
-              <View style={styles.cardBody}>
-                <Quote style={styles.sentence}>
-                  {markSegments(
-                    encounter.sentence.text,
-                    surfaceOf.has(encounter.sentenceId)
-                      ? [
-                          {
-                            surface: surfaceOf.get(encounter.sentenceId)!,
-                            term: item.term,
-                            meaning: item.meaning,
-                          },
-                        ]
-                      : [],
-                  ).map((seg, i) =>
-                    seg.mark ? (
-                      <Quote key={i} style={styles.marked}>
-                        {seg.text}
-                      </Quote>
-                    ) : (
-                      <Quote key={i}>{seg.text}</Quote>
-                    ),
-                  )}
-                </Quote>
-                <AppText style={styles.source}>
-                  {[
-                    encounter.book.title,
-                    encounter.sentence.page
-                      ? `p.${encounter.sentence.page}`
-                      : null,
-                    savedLabel(encounter.savedAt),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+            <View key={encounter.sentenceId} style={styles.stop}>
+              <ThreadRail />
+              <View style={styles.stopBody}>
+                <AppText style={styles.when}>
+                  {monthLabel(encounter.savedAt)} {i ? '다시' : '처음'}
                 </AppText>
-                {encounter.sentence.note ? (
-                  <AppText style={styles.note}>
-                    {encounter.sentence.note}
-                  </AppText>
-                ) : null}
+                <Tap
+                  style={[styles.card, checked ? styles.cardChecked : null]}
+                  onPress={() =>
+                    selection
+                      ? selection.onToggle(encounter.sentenceId)
+                      : onOpenSentence?.(encounter.sentenceId)
+                  }
+                  accessibilityRole={selection ? 'checkbox' : 'button'}
+                  accessibilityState={
+                    selection ? { checked: Boolean(checked) } : undefined
+                  }
+                  accessibilityLabel={encounter.sentence.text}
+                  accessibilityHint={
+                    selection
+                      ? '눌러서 지울 문장으로 고르기'
+                      : '눌러서 이 문장 보기'
+                  }
+                >
+                  {selection ? (
+                    <View style={styles.check}>
+                      <Checkbox checked={Boolean(checked)} />
+                    </View>
+                  ) : null}
+                  <CoverThumb
+                    book={toBook(encounter.book)}
+                    style={styles.thumb}
+                  />
+                  <View style={styles.cardBody}>
+                    <MarkedText
+                      segments={markSegments(
+                        encounter.sentence.text,
+                        surfaceOf.has(encounter.sentenceId)
+                          ? [
+                              {
+                                surface: surfaceOf.get(encounter.sentenceId)!,
+                                term: item.term,
+                                meaning: item.meaning,
+                              },
+                            ]
+                          : [],
+                      )}
+                      style={styles.sentence}
+                    />
+                    <AppText style={styles.source}>
+                      {[
+                        encounter.book.title,
+                        encounter.sentence.page
+                          ? `p.${encounter.sentence.page}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </AppText>
+                    {encounter.sentence.note ? (
+                      <AppText style={styles.note}>
+                        {encounter.sentence.note}
+                      </AppText>
+                    ) : null}
+                  </View>
+                </Tap>
               </View>
-            </Tap>
+            </View>
           );
         })}
       </View>
 
       {twinTerm && item.confusedWith ? (
-        <Tap onPress={() => onOpenItem?.(item.confusedWith!.itemId)}>
+        <Tap
+          onPress={() => onOpenItem?.(item.confusedWith!.itemId)}
+          accessibilityRole="button"
+        >
           <AltPanel style={styles.twin}>
             <View style={styles.twinHead}>
               <Quote style={styles.twinTerm}>{twinTerm}</Quote>
@@ -205,59 +205,45 @@ export function ItemDetail({
   );
 }
 
-/** 같은 책을 두 번 그리지 않는다 */
-function uniqueBooks<T extends { _id: string }>(books: T[]): T[] {
-  const seen = new Map<string, T>();
-  for (const book of books) seen.set(book._id, book);
-  return [...seen.values()];
-}
-
 const styles = StyleSheet.create({
   wrap: { gap: 20 },
 
-  hero: { padding: 22, gap: 12 },
+  hero: { gap: 6 },
   term: {
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 34,
+    lineHeight: 44,
     fontWeight: '600',
     color: color.text.primary,
   },
-  meaning: { ...type.body2, color: color.text.body },
-  gapRow: {
+  meaning: { ...type.body1, color: color.text.body },
+  reunion: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: color.primaryTint,
+    gap: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 20,
+    backgroundColor: color.again.bg,
   },
-  gapText: {
+  reunionText: {
     flex: 1,
-    ...type.caption1,
-    lineHeight: 17,
-    color: color.text.body,
+    ...type.body2,
+    fontWeight: '700',
+    color: color.again.text,
   },
 
-  section: { gap: 10 },
-  sectionHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  all: { ...type.label2, fontWeight: '600', color: color.primary },
-  /** 고른 줄은 잉크색 테두리 대신 포인트색 테두리 — 지금 고른 것만 파랗다는 규칙 */
+  section: { gap: 0 },
+  all: { alignSelf: 'flex-end', paddingBottom: 12 },
+  allLabel: { ...type.label1, fontWeight: '600', color: color.primaryText },
+  stop: { flexDirection: 'row', gap: 14 },
+  stopBody: { flex: 1, minWidth: 0, gap: 10, paddingBottom: 24 },
+  when: { ...type.label1, fontWeight: '700', color: color.again.text },
+  /** 고른 줄은 남색 테두리 — 지금 고른 것만 남색이다 */
   cardChecked: { borderColor: color.primary, borderWidth: 1.5 },
   check: { justifyContent: 'center', paddingLeft: 14 },
-  sectionTitle: { ...type.body2, fontWeight: '700', color: color.text.primary },
   card: {
+    ...cardSurface,
     flexDirection: 'row',
-    borderRadius: 16,
-    backgroundColor: color.surface.base,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border.subtle,
-    overflow: 'hidden',
   },
   thumb: { marginTop: 14, marginLeft: 14 },
   cardBody: {
@@ -267,13 +253,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minWidth: 0,
   },
-  sentence: { fontSize: 15, lineHeight: 23, color: color.text.primary },
-  /** 서랍의 밑줄과 같다 — 같은 표현이 화면마다 다르게 칠해지면 같은 표현으로 안 보인다 */
-  marked: {
-    color: color.primary,
-    textDecorationLine: 'underline',
-    textDecorationColor: color.primaryLine,
-  },
+  sentence: { fontSize: 16, lineHeight: 25, color: color.text.primary },
   source: { ...type.caption2, color: color.text.meta },
   note: { ...type.caption1, color: color.text.secondary, marginTop: 2 },
 

@@ -1,11 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  StyleSheet,
-  View,
-  type LayoutChangeEvent,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
@@ -17,8 +11,8 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { accent, color, ink, type } from '@/shared/config';
-import { AppText, Quote } from '@/shared/ui';
+import { color, honey, ink, ledge } from '@/shared/config';
+import { Quote } from '@/shared/ui';
 
 /**
  * 안내 첫 쪽의 그림 — 찍은 쪽 위에서 모르는 단어를 고르는 두 가지 손짓을 손가락이
@@ -109,41 +103,25 @@ export function PickDemo() {
   };
 
   return (
-    <View style={styles.stack}>
-      <View style={styles.page}>
-        <View style={styles.words}>
-          {geo ? <Bands t={t} geo={geo} /> : null}
-          {WORDS.map((word, i) => (
-            <View key={i} onLayout={measure(i)}>
-              <Quote
-                style={[
-                  styles.word,
-                  i >= SENTENCE_FROM && i <= SENTENCE_TO
-                    ? styles.inSentence
-                    : null,
-                ]}
-              >
-                {word}
-              </Quote>
-            </View>
-          ))}
-          {geo && !reduce ? <Finger t={t} geo={geo} /> : null}
-        </View>
-      </View>
-
-      <View style={styles.legend}>
-        <LegendRow
-          t={t}
-          from={T.atTap}
-          swatch={styles.pickSwatch}
-          label="누르면 단어 하나가 표현 하나"
-        />
-        <LegendRow
-          t={t}
-          from={T.dragDown}
-          swatch={[styles.pickSwatch, styles.wideSwatch]}
-          label="끌면 지나간 만큼이 표현 하나"
-        />
+    <View style={styles.page}>
+      <View style={styles.words}>
+        {geo ? <Bands t={t} geo={geo} /> : null}
+        {WORDS.map((word, i) => (
+          <View key={i} onLayout={measure(i)}>
+            <Quote
+              maxFontSizeMultiplier={1.15}
+              style={[
+                styles.word,
+                i >= SENTENCE_FROM && i <= SENTENCE_TO
+                  ? styles.inSentence
+                  : null,
+              ]}
+            >
+              {word}
+            </Quote>
+          </View>
+        ))}
+        {geo && !reduce ? <Finger t={t} geo={geo} /> : null}
       </View>
     </View>
   );
@@ -234,7 +212,8 @@ function Finger({ t, geo }: { t: SharedValue<number>; geo: Geometry }) {
   const first = geo.drag[0];
   const dragStart = { x: first.x + 4, y: first.y + first.height / 2 };
   const spans = geo.drag.map((_, k) => dragSpan(geo, k));
-  const total = spans[spans.length - 1].before + geo.drag[geo.drag.length - 1].fill;
+  const total =
+    spans[spans.length - 1].before + geo.drag[geo.drag.length - 1].fill;
   const lastBox = geo.drag[geo.drag.length - 1];
   const dragEnd = {
     x: lastBox.x + lastBox.fill - 2,
@@ -282,12 +261,7 @@ function Finger({ t, geo }: { t: SharedValue<number>; geo: Geometry }) {
 
     /** 누르는 동안 살짝 작아진다 — 누를 때와 뗄 때 0.12초씩 */
     const press = (down: number, up: number) =>
-      interpolate(
-        ms,
-        [down, down + 120, up - 120, up],
-        [0, 1, 1, 0],
-        'clamp',
-      );
+      interpolate(ms, [down, down + 120, up - 120, up], [0, 1, 1, 0], 'clamp');
     const scale =
       1 - 0.2 * Math.max(press(T.atTap, T.tapUp), press(T.atDrag, T.dragUp));
     const opacity =
@@ -305,35 +279,6 @@ function Finger({ t, geo }: { t: SharedValue<number>; geo: Geometry }) {
   });
 
   return <Animated.View pointerEvents="none" style={[styles.finger, style]} />;
-}
-
-/** 그 장면에 이르면 진해지고, 한 바퀴가 끝나면 다시 옅어진다 */
-function LegendRow({
-  t,
-  from,
-  swatch,
-  label,
-}: {
-  t: SharedValue<number>;
-  from: number;
-  swatch: StyleProp<ViewStyle>;
-  label: string;
-}) {
-  const style = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      t.value,
-      [from, from + 200, T.fadeStart, T.fadeEnd],
-      [0.4, 1, 1, 0.4],
-      'clamp',
-    ),
-  }));
-
-  return (
-    <Animated.View style={[styles.legendRow, style]}>
-      <View style={swatch} />
-      <AppText style={styles.legendLabel}>{label}</AppText>
-    </Animated.View>
-  );
 }
 
 /** 단어 칸을 다 쟀으면 그림의 자리들을 만든다. 하나라도 덜 쟀으면 아직이다. */
@@ -395,14 +340,13 @@ function padded(box: Box) {
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 18 },
-
-  /** 찍힌 쪽 — 바탕보다 어두워야 '사진 속 종이'로 읽힌다(`surface.page`) */
   page: {
-    paddingHorizontal: 18,
-    paddingVertical: 20,
-    borderRadius: 16,
-    backgroundColor: color.surface.page,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    borderRadius: 10,
+    backgroundColor: '#F7F0E1',
+    transform: [{ rotate: '-1.5deg' }],
+    ...ledge(color.surface.edge, 5),
   },
   words: {
     flexDirection: 'row',
@@ -417,14 +361,14 @@ const styles = StyleSheet.create({
   sentenceBand: {
     position: 'absolute',
     borderRadius: 5,
-    backgroundColor: accent(0.24),
+    backgroundColor: honey(0.22),
   },
   pickBand: {
     position: 'absolute',
     borderRadius: 5,
-    backgroundColor: accent(0.5),
+    backgroundColor: honey(0.5),
     borderWidth: 1.5,
-    borderColor: color.primary,
+    borderColor: color.again.edge,
   },
 
   finger: {
@@ -438,17 +382,4 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: color.surface.base,
   },
-
-  legend: { gap: 10 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  legendLabel: { ...type.label2, color: color.text.secondary },
-  pickSwatch: {
-    width: 18,
-    height: 12,
-    borderRadius: 3,
-    backgroundColor: accent(0.5),
-    borderWidth: 1.5,
-    borderColor: color.primary,
-  },
-  wideSwatch: { width: 30 },
 });

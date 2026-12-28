@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
   input: {
     fontSize: type.label2.fontSize,
     fontWeight: '700',
-    color: color.primary,
+    color: color.primaryText,
     minWidth: 52,
     padding: 0,
   },

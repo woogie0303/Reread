@@ -26,9 +26,10 @@
         {
           "backgroundColor": "#FDFBF7",
           "image": "./assets/images/icons/splash-icon.png",
-          "imageWidth": 90
+          "imageWidth": 150
         }
       ],
+      "./plugins/with-splash-image-name",
       [
         "expo-camera",
         {

@@ -24,8 +24,12 @@ export type Book = {
    * 못 받아오면 책등 그라디언트가 그대로 남는다.
    */
   cover?: string;
+  /** 그림 표지의 번호 — 없으면(옛 서버) 제목과 지은이로 정한다. **0도 번호다.** */
+  coverArt?: number;
   genre?: Genre;
   status: BookStatus;
+  /** 이 앱에서 마지막으로 읽은 때 — 예전에 읽은 책을 등록만 했으면 없다 */
+  lastReadAt?: string;
   /** 다 읽었거나 그만 읽은 때 — 책장에서 최근 것부터 세우는 데 쓴다 */
   endedAt?: string;
   /** 홈 맨 위에 고정했는지 — 고정한 책이 가장 최근에 읽은 책보다 앞에 선다 */

@@ -1,38 +1,34 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
 import type { ApiReadingDay } from '@/shared/api/types';
-import { dateOfDay, dayKey } from '@/shared/lib/date';
-import type {
-  GenreShare,
-  ReadingCalendarDay,
-  ReadingWeek,
-} from '../model/types';
+import { dayKey, weekdayOf } from '@/shared/lib/date';
+import type { GenreShare, ReadingRecord, ReadingWeek } from '../model/types';
 import { readingKey } from './keys';
 
 type ApiGenreStat = { genre: string; pages: number };
 
 type ApiWeek = {
   days: ApiReadingDay[];
+  /** 옛 서버는 보내지 않는다 */
+  fillable?: string[];
 };
 
 /** 서버의 하루를 화면의 하루로. `day`와 `read`가 없는 옛 서버면 시각과 쪽수로 짐작한다. */
-function toDay(raw: ApiReadingDay): ReadingCalendarDay {
+function toRecord(raw: ApiReadingDay): ReadingRecord {
   return {
-    date: raw.day ? dateOfDay(raw.day) : new Date(raw.date),
+    day: raw.day ?? dayKey(new Date(raw.date)),
     pages: raw.pages,
     read: raw.read ?? raw.pages > 0,
     sources: raw.sources ?? (raw.pages > 0 ? ['pages'] : []),
   };
 }
 
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
 export function useGetReadingWeek() {
   return useQuery({
     queryKey: [...readingKey, 'week'],
     queryFn: async (): Promise<ReadingWeek> => {
       const week = await api<ApiWeek>('/reading/week');
-      const days = week.days.map(toDay);
+      const days = week.days.map(toRecord);
       const most = Math.max(1, ...days.map((day) => day.pages));
       const total = days.reduce((sum, day) => sum + day.pages, 0);
       const monthLabel = `${new Date().getMonth() + 1}월`;
@@ -42,20 +38,27 @@ export function useGetReadingWeek() {
         monthLabel,
         days: days.filter((day) => day.read).length,
         pages: total,
-        bars: days.map((day) => {
-          const key = dayKey(day.date);
-          return {
-            day: key,
-            label: key === today ? '오늘' : WEEKDAYS[day.date.getDay()],
-            amount: day.pages / most,
-            pages: day.pages,
-            read: day.read,
-            sources: day.sources,
-            today: key === today,
-          };
-        }),
+        fillable: week.fillable ?? [],
+        bars: days.map((one) => ({
+          ...one,
+          label: one.day === today ? '오늘' : weekdayOf(one.day),
+          amount: one.pages / most,
+          today: one.day === today,
+        })),
       };
     },
+  });
+}
+
+/** 가장 최근에 읽은 서른 날('YYYY-MM-DD'), 오래된 날부터. 홈의 마당이 쓴다. */
+export function useGetRecentDays({ enabled }: { enabled: boolean }) {
+  return useQuery({
+    queryKey: [...readingKey, 'recent'],
+    enabled,
+    queryFn: async () =>
+      (await api<ApiReadingDay[]>('/reading/recent')).map(
+        (row) => row.day ?? dayKey(new Date(row.date)),
+      ),
   });
 }
 
@@ -102,15 +105,22 @@ export function useGetReadingRange() {
   });
 }
 
-export function useGetReadingMonth(year: number, month: number) {
-  return useQuery({
-    queryKey: [...readingKey, 'days', year, month],
-    queryFn: async (): Promise<ReadingCalendarDay[]> => {
-      const rows = await api<ApiReadingDay[]>(
-        `/reading/days?year=${year}&month=${month}`,
-      );
-      return rows.map(toDay);
-    },
+/** 그 해들의 읽은 날, 오래된 날부터. 연말을 걸치는 주는 두 해를 받는다. */
+export function useGetReadingYears(years: number[]) {
+  return useQueries({
+    queries: years.map((year) => ({
+      queryKey: [...readingKey, 'year', year],
+      queryFn: async () =>
+        (await api<ApiReadingDay[]>(`/reading/year?year=${year}`)).map(
+          toRecord,
+        ),
+    })),
+    combine: (results) => ({
+      days: results.every((one) => one.data)
+        ? results.flatMap((one) => one.data ?? [])
+        : undefined,
+      error: results.find((one) => one.error)?.error ?? null,
+      refetch: () => results.forEach((one) => void one.refetch()),
+    }),
   });
 }
-

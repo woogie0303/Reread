@@ -1,5 +1,5 @@
 import type { SentenceCardData } from '@/entities/sentence/model/types';
-import { SectionSwitch, type SectionOption } from '@/shared/ui';
+import type { SectionOption } from '@/shared/ui';
 
 /**
  * 서랍의 갈래(ADR-0004).
@@ -9,7 +9,7 @@ import { SectionSwitch, type SectionOption } from '@/shared/ui';
  * 답할 수 없다 — 밑줄 셋이 서로 다른 상태인 문장은 어느 갈래인가.
  * 그래서 갈래도 문장이 답할 수 있는 것으로 바꾼다.
  *
- * - 마음에 들었던 문장 — 묻지 않고 담기만 한 문장과, 하트를 켠 문장.
+ * - 마음에 든 문장 — 묻지 않고 담기만 한 문장과, 하트를 켠 문장.
  *   뜻을 몰라서가 아니라 좋아서 남긴 문장이다. 책 화면의 같은 갈래는 서버의
  *   `liked=true`가 가르는데, 그 규칙과 **똑같아야 한다** — 한때 여기만 '밑줄이
  *   없으면'으로 갈라서, 서랍에선 마음에 든 문장인데 책에선 아무 데도 없었다.
@@ -27,9 +27,9 @@ import { SectionSwitch, type SectionOption } from '@/shared/ui';
 export type DrawerFilter = 'liked' | 'items' | 'again';
 
 export const DRAWER_FILTERS: SectionOption<DrawerFilter>[] = [
-  { value: 'liked', icon: 'heart', title: '마음에 들었던 문장' },
+  { value: 'liked', icon: 'heart', title: '마음에 든 문장' },
   { value: 'items', icon: 'tag', title: '담은 표현' },
-  { value: 'again', icon: 'clock', title: '다시 만난 표현' },
+  { value: 'again', icon: 'clock', title: '다시 만남' },
 ];
 
 export const DRAWER_MATCH: Record<
@@ -40,22 +40,3 @@ export const DRAWER_MATCH: Record<
   items: (s) => s.claimed,
   again: (s) => s.marks.some((m) => (m.met ?? 0) > 1),
 };
-
-export function DrawerFilterRow({
-  value,
-  onChange,
-  count,
-}: {
-  value: DrawerFilter;
-  onChange: (next: DrawerFilter) => void;
-  count?: number;
-}) {
-  return (
-    <SectionSwitch
-      options={DRAWER_FILTERS}
-      value={value}
-      onChange={onChange}
-      count={count}
-    />
-  );
-}

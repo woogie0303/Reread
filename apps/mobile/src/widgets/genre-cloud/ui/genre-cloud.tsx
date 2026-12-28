@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingVertical: 12,
   },
-  word: { color: color.primary },
+  word: { color: color.primaryText },
   /** 눌러서 편 단어는 밑줄로 표시한다 — 서랍 카드의 밑줄과 같은 말이다 */
   wordOpen: {
     textDecorationLine: 'underline',

@@ -15,20 +15,24 @@ import {
   usePostAdBonus,
   usePostResolveAsk,
 } from '@/entities/ask/api/ask.api';
+import { refillLabel } from '@/entities/ask/lib/quota';
 import { explainAskError } from '@/entities/ask/lib/explain-error';
 import { toBook } from '@/entities/book/api/book.api';
 import { useDeleteSentence } from '@/entities/sentence/api/sentence.api';
 import { showRewarded } from '@/shared/ads/ads';
-import { color, gutter } from '@/shared/config';
+import { color, gutter, type } from '@/shared/config';
 import { Unauthenticated } from '@/shared/api/client';
 import { alertFailure } from '@/shared/lib/alert-failure';
 import { savedLabel } from '@/shared/lib/date';
 import { useSession } from '@/shared/session/session';
 import {
   AskingOverlay,
+  ActionButton,
+  AppText,
+  EmptyState,
   LoadFailed,
-  NoticePanel,
   ScreenHeader,
+  SproutIsle,
 } from '@/shared/ui';
 import { PendingList } from '@/widgets/pending-asks/ui/pending-list';
 
@@ -129,45 +133,8 @@ export default function PendingScreen() {
     }
   }
 
-  /** 마지막 하나를 풀고 나면 0개가 된다 — 그때 '0개가 기다린다'고 하지 않는다 */
-  const notice = !pending.length
-    ? {
-        title: '기다리는 문장이 없어요',
-        body: '담아둔 문장은 모두 풀렸어요.',
-      }
-    : left > 0
-      ? {
-          title: `문장 ${pending.length}개가 답을 기다리고 있어요`,
-          /**
-           * 무엇을 하면 되는지를 말한다 — 한동안 아래에 '가장 오래 기다린 문장부터' 버튼이
-           * 있었는데, 광고로 질문을 받은 뒤 그 버튼을 또 눌러야 해서 무엇을 묻는지가
-           * 흐려졌다. 독자가 묻고 싶은 문장을 직접 고른다.
-           */
-          body: '묻고 싶은 문장을 눌러서 물어보세요.',
-        }
-      : anonymous
-        ? {
-            title: '로그인하면 더 물어볼 수 있어요',
-            body: '로그인 없이 쓸 수 있는 질문을 다 썼어요. 로그인하면 이번 달 질문이 더 생기고, 지금까지 담은 기록도 그대로 이어져요.',
-            action: {
-              label: '로그인하기',
-              onPress: () => router.push('/sign-in'),
-            },
-          }
-        : {
-            title: '지금 바로 풀고 싶다면',
-            body: adsExhausted
-              ? '오늘 받을 수 있는 광고 보상을 모두 받았어요. 내일 다시 받을 수 있어요.'
-              : '광고를 보면 문장을 더 물어볼 수 있어요.',
-            action: {
-              label: adsExhausted
-                ? '오늘 보상을 모두 받았어요'
-                : '광고 보고 질문 받기',
-              loading: watching,
-              disabled: adsExhausted,
-              onPress: watchAd,
-            },
-          };
+  const loaded = !failed.length && asks.data && quota;
+  const spent = Boolean(loaded && pending.length && left <= 0);
 
   return (
     <View style={styles.screen}>
@@ -179,10 +146,9 @@ export default function PendingScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        /* 아래 버튼이 없어서 홈 인디케이터만큼은 목록이 직접 비켜 준다 */
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: insets.bottom + 24 },
+          { paddingBottom: spent ? 24 : insets.bottom + 24 },
         ]}
         style={styles.scroll}
       >
@@ -193,35 +159,74 @@ export default function PendingScreen() {
           />
         ) : !asks.data || !quota ? (
           <ActivityIndicator color={color.text.assistive} />
+        ) : !pending.length ? (
+          <EmptyState mood="happy" title="기다리는 문장이 없어요" />
         ) : (
           <>
-            {/*
-          안내는 하나만 선다 — 질문을 다 썼으면 광고(익명이면 로그인), 남았으면 '눌러서
-          물어보세요'. 이 앱의 유일한 권유 자리다: 질문이 남아 있는데 광고를 내밀면 읽는 흐름
-          속으로 들어온다. (ADR-0003) 세 상태가 한 양식(`NoticePanel`)을 쓴다.
-        */}
-            <NoticePanel {...notice} />
-
+            {spent ? null : (
+              <AppText style={styles.guide}>묻고 싶은 문장을 누르세요</AppText>
+            )}
             <PendingList
               asks={pending.map((view) => ({
                 id: view.ask._id,
                 text: view.sentence?.text ?? '',
                 page: view.sentence?.page,
                 capturedLabel: savedLabel(view.ask.createdAt),
-                reason: view.ask.pendingReason ?? '기다리는 중',
-                /** 우리 쪽 문제로 못 풀었다 — 한도가 찬 것(질문 소진)과 구분한다 */
-                failed:
+                /** 우리 쪽 문제로 못 푼 것만 이유를 적는다. 한도가 찬 것은 아래에서 한 번 말한다 */
+                failure:
                   view.ask.pendingReason === '연결 실패' ||
-                  view.ask.pendingReason === '중간에 끊김',
+                  view.ask.pendingReason === '중간에 끊김'
+                    ? view.ask.pendingReason
+                    : undefined,
                 book: view.book ? toBook(view.book) : undefined,
               }))}
               onPressAsk={open}
               onRemove={confirmRemove}
               busyId={resolve.isPending ? resolve.variables : undefined}
             />
+
+            {spent ? (
+              <View style={styles.spent}>
+                <SproutIsle mood="sleep" width={176} />
+                <AppText style={styles.spentTitle}>
+                  {anonymous
+                    ? '로그인하면 더 물어볼 수 있어요'
+                    : '이번 달 질문을 다 썼어요'}
+                </AppText>
+                <AppText style={styles.spentBody}>
+                  {anonymous
+                    ? '지금까지 담은 기록도 그대로 이어져요'
+                    : `${refillLabel(quota.resetsOn)}에 다시 물어볼 수 있어요`}
+                </AppText>
+              </View>
+            ) : null}
           </>
         )}
       </ScrollView>
+
+      {/* 이 앱의 유일한 권유 자리다. 질문이 남아 있으면 아무것도 내밀지 않는다(ADR-0003) */}
+      {spent ? (
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+          {anonymous ? (
+            <ActionButton
+              label="로그인하기"
+              onPress={() => router.push('/sign-in')}
+            />
+          ) : (
+            <ActionButton
+              variant="subtle"
+              label={
+                adsExhausted
+                  ? '오늘 보상을 모두 받았어요'
+                  : '광고 보고 질문 받기'
+              }
+              loading={watching}
+              disabled={adsExhausted}
+              onPress={watchAd}
+            />
+          )}
+        </View>
+      ) : null}
 
       <AskingOverlay visible={resolve.isPending} />
     </View>
@@ -232,4 +237,13 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.surface.base },
   scroll: { flex: 1 },
   content: { paddingHorizontal: gutter, gap: 16 },
+  guide: { ...type.label1, color: color.text.secondary },
+  spent: { alignItems: 'center', gap: 6, paddingTop: 36, paddingBottom: 12 },
+  spentTitle: { ...type.heading2, marginTop: 14, textAlign: 'center' },
+  spentBody: {
+    ...type.label1,
+    textAlign: 'center',
+    color: color.text.secondary,
+  },
+  footer: { paddingHorizontal: gutter, paddingTop: 12 },
 });

@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState, type ReactElement } from 'react';
 import {
   ScrollView,
@@ -25,25 +26,22 @@ type Slide = {
 /**
  * 이 앱이 하는 일을 세 걸음으로 — 찍어서 담고, 문장째로 묻고, 다시 만나면 이어준다.
  * 마지막이 이 앱이 있는 이유라서, 앞의 둘은 거기까지 가는 길이다.
- *
- * 말은 로그인 화면의 한 줄("원서를 읽다 막힌 문장을 담아두면, 나중에 다시 만날 때
- * 이어드려요")이 약속한 것을 하나씩 풀어서 보여주는 것이다. 사진이 기기 밖으로 나가지
- * 않는다는 말은 사실이다(글자 인식은 기기 안에서 한다).
+ * 사진이 기기 밖으로 나가지 않는다는 말은 사실이다(글자 인식은 기기 안에서 한다).
  */
 const SLIDES: Slide[] = [
   {
-    title: '읽던 쪽을 찍고\n막힌 문장을 짚어요',
-    body: '사진 위에서 모르는 단어를 누르고, 여러 단어로 된 표현은 손가락으로 끌어서 골라요. 사진은 기기 밖으로 나가지 않아요.',
+    title: '읽던 쪽을 찍고\n모르는 단어를 눌러요',
+    body: '사진은 기기 밖으로 나가지 않아요.',
     preview: () => <PickDemo />,
   },
   {
     title: '단어가 아니라\n문장으로 물어요',
-    body: '그 문장 안에서의 뜻만 알려드려요. 뜻은 눌러야 열리니, 먼저 스스로 읽어 볼 수 있어요.',
+    body: '그 문장 안에서의 뜻만 알려드려요.',
     preview: (active) => <AskPreview active={active} />,
   },
   {
     title: '다시 만나면\n이어드려요',
-    body: '예전에 헷갈린 표현을 다른 책에서 또 만나면, 처음 만난 문장과 나란히 보여드려요. 단어장이 아니라, 내가 어디서 헷갈렸는지 기억하는 앱이에요.',
+    body: '다른 책에서 또 만난 표현을 처음 문장과 함께 보여드려요.',
     preview: () => <ReunionPreview />,
   },
 ];
@@ -76,7 +74,6 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
   return (
     <View style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <AppText style={styles.wordmark}>Reread</AppText>
         {/* 마지막 쪽에서는 숨기되 자리는 남긴다 — 글자가 나타났다 사라지며 머리가 흔들리지 않게 */}
         <Tap
           onPress={onFinish}
@@ -85,7 +82,9 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
           accessibilityLabel="안내 건너뛰기"
           style={[styles.skip, last ? styles.hidden : null]}
         >
-          <AppText style={styles.skipLabel}>건너뛰기</AppText>
+          <AppText maxFontSizeMultiplier={1.6} style={styles.skipLabel}>
+            건너뛰기
+          </AppText>
         </Tap>
       </View>
 
@@ -99,16 +98,24 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
       >
         {SLIDES.map((slide, i) => (
           <View key={slide.title} style={[styles.page, { width }]}>
-            <View
+            <LinearGradient
+              colors={['#F2F7E8', '#E5F0D8']}
               style={styles.preview}
+              accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
               {slide.preview(i === index)}
-            </View>
+            </LinearGradient>
             <View style={styles.copy}>
-              <AppText style={styles.title}>{slide.title}</AppText>
+              <AppText maxFontSizeMultiplier={1.4} style={styles.title}>
+                {slide.title}
+              </AppText>
               {/* 한글은 단어 단위로 줄을 바꾼다 — 기본값은 '담겨/요'처럼 단어 가운데서 끊는다 */}
-              <AppText style={styles.body} lineBreakStrategyIOS="hangul-word">
+              <AppText
+                maxFontSizeMultiplier={1.6}
+                style={styles.body}
+                lineBreakStrategyIOS="hangul-word"
+              >
                 {slide.body}
               </AppText>
             </View>
@@ -141,15 +148,9 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     paddingHorizontal: gutter,
     paddingBottom: 8,
-  },
-  wordmark: {
-    ...type.title2,
-    fontSize: 22,
-    letterSpacing: -0.66,
-    color: color.text.primary,
   },
   skip: { paddingVertical: 8, paddingLeft: 16 },
   skipLabel: { ...type.label1, color: color.text.secondary },
@@ -159,21 +160,27 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
     paddingHorizontal: gutter,
-    justifyContent: 'center',
     gap: 28,
   },
-  preview: { justifyContent: 'center' },
-  copy: { gap: 12 },
+  preview: {
+    flex: 1,
+    maxHeight: 390,
+    justifyContent: 'center',
+    paddingHorizontal: 26,
+    borderRadius: 30,
+    overflow: 'hidden',
+  },
+  copy: { gap: 10, paddingHorizontal: 8, paddingBottom: 16 },
   title: { ...type.title2, color: color.text.primary },
-  body: { ...type.body1Reading, color: color.text.secondary },
+  body: { ...type.body2, color: color.text.secondary },
 
   footer: { paddingHorizontal: gutter, gap: 20 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: color.border.strong,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: color.surface.edge,
   },
-  dotOn: { width: 18, backgroundColor: color.primary },
+  dotOn: { width: 22, backgroundColor: color.primary },
 });
