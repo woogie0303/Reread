@@ -9,9 +9,6 @@ import {
 } from './cloudflare.model';
 
 const input: AskInput = {
-  bookTitle: 'Call Me by Your Name',
-  author: 'André Aciman',
-  page: 18,
   sentences: [{ text: 'She brushed it off.', picks: ['brushed it off'] }],
 };
 

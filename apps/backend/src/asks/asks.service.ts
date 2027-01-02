@@ -134,7 +134,7 @@ export class AsksService {
       if (batches.size > 1) {
         for (const { ask } of unanswered) ask.batchId = batchId;
       }
-      await this.attempt(readerId, unanswered, book);
+      await this.attempt(readerId, unanswered);
     }
     return entries.map((entry) => ({ ...entry, book }));
   }
@@ -272,7 +272,7 @@ export class AsksService {
       ),
     ];
 
-    const [answered] = await this.attempt(readerId, entries, book);
+    const [answered] = await this.attempt(readerId, entries);
     return { ask: answered, sentence, book };
   }
 
@@ -452,7 +452,6 @@ export class AsksService {
   private async attempt(
     readerId: string,
     entries: Entry[],
-    book: BookDocument,
   ): Promise<AskDocument[]> {
     const batchId = entries[0].ask.batchId;
     const counted = batchId
@@ -474,12 +473,7 @@ export class AsksService {
     let matched: (MatchedAnswer | null)[];
     let cost: number;
     try {
-      const reply = await this.answer.answer({
-        sentences: asked,
-        bookTitle: book.title,
-        author: book.author,
-        page: entries[0].sentence.page,
-      });
+      const reply = await this.answer.answer({ sentences: asked });
       matched = matchAnswer(asked, reply.answer);
       cost = reply.cost;
     } catch (error) {
