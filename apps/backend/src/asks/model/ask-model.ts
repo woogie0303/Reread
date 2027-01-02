@@ -18,12 +18,14 @@ export type AskedSentence = {
   knownTranslation?: string;
 };
 
-/** 한 쪽에서 고른 문장들을 묶음째 한 번 묻는다 */
+/**
+ * 한 쪽에서 고른 문장들을 묶음째 한 번 묻는다.
+ *
+ * **책의 제목·저자는 싣지 않는다.** 카카오 책 검색의 결과를 외부 AI로 보낼 수 없는데,
+ * 어느 책이 거기서 왔는지는 저장하지 않는다. 쪽수도 책 없이는 뜻이 없어 함께 뺐다.
+ */
 export type AskInput = {
   sentences: AskedSentence[];
-  bookTitle: string;
-  author: string;
-  page?: number;
 };
 
 export type AskResult = {

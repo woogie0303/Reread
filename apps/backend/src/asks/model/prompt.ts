@@ -94,7 +94,7 @@ export const AnswerFormat = z.object({
 export type Answer = z.input<typeof AnswerFormat>;
 
 /**
- * 프롬프트의 붙박이 부분. 요청마다 달라지는 것(책·문장)은 여기 넣지 않는다 —
+ * 프롬프트의 붙박이 부분. 요청마다 달라지는 것(문장)은 여기 넣지 않는다 —
  * 프롬프트 캐시는 앞에서부터 한 글자만 달라도 깨지기 때문이다(ADR-0001의 '안정적인 접두부').
  * 캐시를 지원하지 않는 공급자에서도 이 나눔은 그대로 둔다 — 공급자를 바꿔 끼워도 같은 모양이다.
  *
@@ -163,11 +163,11 @@ export const SYSTEM = `당신은 책을 읽는 한국어 사용자를 돕습니�
 - 사진에서 읽어낸 글이라 글자가 조금 틀리거나 줄 끝 하이픈이 남아 있을 수 있습니다.
   뜻은 바로잡은 글을 기준으로 쓰되, surface는 받은 그대로 둡니다.`;
 
-/** 요청마다 달라지는 것들 — 캐시가 깨지지 않게 시스템이 아니라 여기 싣는다 */
+/**
+ * 요청마다 달라지는 것들 — 캐시가 깨지지 않게 시스템이 아니라 여기 싣는다.
+ * 어느 책인지는 알리지 않는다(`AskInput`).
+ */
 export function userPrompt(input: AskInput): string {
-  const where = input.page
-    ? `${input.bookTitle} p.${input.page}`
-    : input.bookTitle;
   const blocks = input.sentences.map((sentence, i) =>
     [
       sentence.knownTranslation
@@ -182,5 +182,5 @@ export function userPrompt(input: AskInput): string {
       ...sentence.picks.map((pick) => `- ${pick}`),
     ].join('\n'),
   );
-  return [`출처: ${where} (${input.author})`, '', ...blocks].join('\n\n');
+  return blocks.join('\n\n');
 }
